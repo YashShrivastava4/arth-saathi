@@ -4,6 +4,10 @@ An English and Hindi financial education demo that brings loan calculations, cas
 
 The engineering question behind ArthSaathi is simple: how can a conversational interface explain money calculations while keeping the calculations inspectable? Python tools produce the financial values, a routing pipeline selects the relevant specialist, and an optional language model can help phrase the response. The core demo runs without an API key or downloaded AI models.
 
+**🔗 Live app:** [https://arthsaathi-demo.onrender.com/](https://arthsaathi-demo.onrender.com/)
+
+The hosted demo uses shared fictional profiles. Free hosting can take about a minute to wake after inactivity, and demo records can reset when the service restarts.
+
 [![Python](https://img.shields.io/badge/Python-3.12-3776AB)](https://www.python.org/)
 [![React](https://img.shields.io/badge/React-19-149ECA)](https://react.dev/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-API-009688)](https://fastapi.tiangolo.com/)
@@ -175,6 +179,8 @@ The suite covers core calculations and validation, persistence, demo restriction
 The included `Dockerfile` builds the frontend and serves it with FastAPI. `render.yaml` describes one Docker web service with `APP_MODE=demo` and the health path `/api/health`.
 
 Follow the [deployment guide](docs/DEPLOYMENT.md), check the provider's current plan limits, and verify the actual hosted health response after deployment. Use shared fictional profiles for a public demo. SQLite changes on an ephemeral host can disappear when the service restarts or redeploys.
+
+The configured Free service sleeps after 15 minutes without incoming traffic and can take about a minute to wake. Its SQLite changes are also discarded when it spins down. See [Render's Free instance documentation](https://render.com/docs/free) for current limits.
 
 ## Optional Integrations
 
