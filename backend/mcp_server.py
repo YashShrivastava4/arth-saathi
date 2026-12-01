@@ -47,7 +47,7 @@ def schemes(profile: dict) -> dict:
 
 @mcp.tool()
 def search_facts(query: str, k: int = 3) -> list:
-    """Vector RAG search: return the verified SEBI / NCFE passages whose MEANING
+    """Vector RAG search: return matching passages from the configured documents whose MEANING
     is closest to the query (via ChromaDB + the local GGUF embedder), each with
     its source, page, and a similarity score."""
     return rag.search(query, k)

@@ -38,6 +38,15 @@ def fmt(paise):
 def compute_emi(principal_paise, annual_rate_bps, months):
     """Standard EMI formula. Rate comes in as basis points (1% = 100 bps),
     money as paise. We use Decimal so there are no float rounding bugs."""
+    values = (principal_paise, annual_rate_bps, months)
+    if any(not isinstance(value, int) or isinstance(value, bool) for value in values):
+        raise ValueError("EMI inputs must be integers (paise, basis points and months)")
+    if not 0 < principal_paise <= 900_000_000_000_000:
+        raise ValueError("Loan principal must be positive and within the supported range")
+    if not 0 <= annual_rate_bps <= 100_000:
+        raise ValueError("Annual rate must be between 0 and 100,000 basis points")
+    if not 1 <= months <= 1200:
+        raise ValueError("Loan term must be between 1 and 1,200 months")
     P = Decimal(principal_paise)
     # annual_rate_bps / 120000 = the monthly interest rate as a fraction.
     # (divide by 10000 to go bps -> yearly fraction, then by 12 for monthly)
@@ -49,7 +58,9 @@ def compute_emi(principal_paise, annual_rate_bps, months):
         factor = (1 + r) ** n
         emi = P * r * factor / (factor - 1)
     emi_paise = int(emi.quantize(Decimal(1), rounding=ROUND_HALF_UP))
-    total_interest_paise = emi_paise * n - principal_paise
+    # Equal instalments are rounded to paise; a final payment may need a small
+    # adjustment. Rounding must never turn a zero-rate loan into negative interest.
+    total_interest_paise = 0 if r == 0 else max(0, emi_paise * n - principal_paise)
     return {
         "emi_paise": emi_paise,
         "total_interest_paise": total_interest_paise,
@@ -65,9 +76,16 @@ def monte_carlo(income_paise, expense_paise, buffer_paise, runs=1000, months=12,
     of a very bad month (lost income). We count how often they run out of money.
     A fixed seed means the result is identical every time we run it."""
 
+    if any(value < 0 for value in (income_paise, expense_paise, buffer_paise)):
+        raise ValueError("Income, expenses and buffer must be non-negative")
+    if not isinstance(runs, int) or not 1 <= runs <= 100_000:
+        raise ValueError("Simulation runs must be between 1 and 100,000")
+    if not isinstance(months, int) or not 1 <= months <= 1200:
+        raise ValueError("Simulation months must be between 1 and 1,200")
+
     def ruin_rate(monthly_expense):
         # re-seed inside so the base run and the 'what-if' run see the SAME luck
-        random.seed(seed)
+        rng = random.Random(seed)
         income = income_paise / 100            # work in rupees; this is an estimate
         start = buffer_paise / 100
         ruined = 0
@@ -77,8 +95,8 @@ def monte_carlo(income_paise, expense_paise, buffer_paise, runs=1000, months=12,
             balance = start
             survived = months
             for m in range(months):
-                balance += income * random.uniform(0.6, 1.2) - monthly_expense
-                if random.random() < 0.10:     # 10% chance of a bad month
+                balance += income * rng.uniform(0.6, 1.2) - monthly_expense
+                if rng.random() < 0.10:     # 10% chance of a bad month
                     balance -= income          # lose roughly one month's income
                 if balance < 0:                # ran out of money
                     survived = m

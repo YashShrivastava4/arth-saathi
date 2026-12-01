@@ -562,3 +562,6 @@ button{font-family:inherit; cursor:pointer; border:none; background:none; color:
 }
 .backdrop{position:fixed;inset:0;background:rgba(8,32,27,.4);z-index:35;display:none}
 .backdrop.show{display:block}
+.demo-notice { padding: 9px 16px; background: #fff4d6; color: #654b13; font-size: 12px; line-height: 1.5; text-align: center; flex-shrink: 0; }
+
+.channel.preview::after { content: "PREVIEW"; font-size: 9px; opacity: .7; margin-left: 6px; }

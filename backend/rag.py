@@ -31,10 +31,12 @@
 import os
 import glob
 import time
+import uuid
 import httpx
+import config  # loads backend/.env for both the CLI and web imports
 
 HERE = os.path.dirname(__file__)
-CHROMA_DIR = os.path.join(HERE, "chroma_db")        # the persistent vector store
+CHROMA_DIR = os.getenv("CHROMA_DIR", os.path.join(HERE, "chroma_db"))
 DOCS_DIR = os.path.join(HERE, "documents")          # SEBI / NCFE PDFs live here
 DOC_COLLECTION = "regdocs"                           # PDF chunks
 MEM_COLLECTION = "user_memory"                        # per-user conversation memory
@@ -113,7 +115,10 @@ def _collection(name, create=False):
         col = client.get_or_create_collection(name) if create else client.get_collection(name)
     except BaseException:
         col = None
-    _COLS[name] = col
+    # Do not cache a miss: an index can be built or memory created later in
+    # this same process after the first lookup.
+    if col is not None:
+        _COLS[name] = col
     return col
 
 
@@ -127,6 +132,8 @@ def _collection(name, create=False):
 def _chunk_text(text, size=800, overlap=150):
     """Cut a long page into ~800-char pieces overlapping by ~150 chars so a
     sentence split across a boundary is still findable."""
+    if size <= 0 or overlap < 0 or overlap >= size:
+        raise ValueError("Chunk size must be positive and overlap smaller than size")
     pieces, start = [], 0
     while start < len(text):
         pieces.append(text[start:start + size])
@@ -159,13 +166,6 @@ def build_index():
     if client is None:
         print("ChromaDB not available. Is `chromadb` installed?")
         return
-    try:                                        # start clean -> no duplicates
-        client.delete_collection(DOC_COLLECTION)
-    except Exception:
-        pass
-    col = client.create_collection(DOC_COLLECTION)
-    _COLS.pop(DOC_COLLECTION, None)             # drop any cached handle
-
     docs, metas, ids, n = [], [], [], 0
     for pdf in pdfs:
         tag, fname = _source_label(pdf), os.path.basename(pdf)
@@ -202,10 +202,24 @@ def build_index():
                 n += 1
 
     print("Embedder: local GGUF via llama.cpp (nomic-embed-text-v1.5)")
+    if not docs:
+        print("No readable document chunks found; existing index was kept.")
+        return
+    # Finish parsing and embedding before deleting a working index. A missing
+    # model/server must not erase the last successful build.
+    embeddings = _embed(docs, is_query=False)
+    if len(embeddings) != len(docs):
+        raise ValueError("Embedding endpoint returned the wrong number of vectors")
+    try:
+        client.delete_collection(DOC_COLLECTION)
+    except Exception:
+        pass
+    col = client.create_collection(DOC_COLLECTION)
+    _COLS.pop(DOC_COLLECTION, None)
     BATCH = 100
     for i in range(0, len(docs), BATCH):
         d, m, b = docs[i:i + BATCH], metas[i:i + BATCH], ids[i:i + BATCH]
-        embs = _embed(d, is_query=False)        # documents -> "search_document:"
+        embs = embeddings[i:i + BATCH]
         col.add(documents=d, metadatas=m, ids=b, embeddings=embs)
 
     print(f"Indexed {len(docs)} chunks from {len(pdfs)} PDF(s) + {len(texts)} text file(s) into {CHROMA_DIR}")
@@ -265,7 +279,7 @@ def remember(user_id, summary):
         return False
     try:
         vec = _embed([summary], is_query=False)[0]
-        mem_id = f"u{int(user_id)}-{int(time.time() * 1000)}"   # unique per turn
+        mem_id = f"u{int(user_id)}-{uuid.uuid4().hex}"
         col.add(documents=[summary], embeddings=[vec],
                 metadatas=[{"user_id": int(user_id), "ts": int(time.time())}],
                 ids=[mem_id])

@@ -14,7 +14,7 @@
 #
 #   ---- ONE-TIME SETUP -------------------------------------------------------
 #     pip install faster-whisper piper-tts
-#     python download_voices.py          # pulls the 2 Piper voices into voices/
+#     python voice-check.py             # downloads/checks the default voices
 #   The Whisper model itself auto-downloads on first transcription (~460 MB for
 #   'small', cached under ~/.cache/huggingface). After that, fully offline.
 #
@@ -31,6 +31,8 @@ import os
 import wave
 import tempfile
 import threading
+import shutil
+import config  # load backend/.env before reading the voice options
 
 _WHISPER_MODEL = os.getenv("WHISPER_MODEL", "small")
 _VOICES_DIR = os.getenv(
@@ -60,14 +62,15 @@ def _voice_path(lang):
 
 
 def _whisper_ready():
-    """True when voice can actually run: the STT library is importable AND at
-    least one Piper voice file is present on disk. Drives /health -> voice_on so
-    the UI can tell the user to type if the one-time setup has not been done."""
+    """Whether local voice dependencies and both configured TTS files exist.
+    This checks setup, not Whisper's first-use model download or inference."""
     try:
         import faster_whisper  # noqa: F401
+        import piper  # noqa: F401
     except Exception:
         return False
-    return os.path.exists(_voice_path("en")) or os.path.exists(_voice_path("hi"))
+    return all(os.path.isfile(_voice_path(lang)) and
+               os.path.isfile(_voice_path(lang) + ".json") for lang in ("en", "hi"))
 
 
 def _get_stt():
@@ -96,8 +99,8 @@ def _get_tts(lang):
 
 def transcribe(path, language=None):
     """Speech -> text, fully local. faster-whisper reads the browser's webm/opus
-    clip directly (bundled PyAV), so there is no ffmpeg dependency. language=None
-    lets Whisper auto-detect; otherwise we clamp it to hi/en. Never raises -- on
+    clip directly (bundled PyAV), so there is no ffmpeg dependency. The default
+    is Hindi; an explicit language is clamped to hi/en. Never raises -- on
     any failure it returns empty text and the UI asks the user to type."""
     try:
         model = _get_stt()
@@ -114,6 +117,7 @@ def transcribe(path, language=None):
 def synthesize(text, language=None):
     """Text -> a WAV file on disk. Returns its path plus the tmpdir so the
     endpoint can stream the file and then delete it. Fully offline Piper."""
+    tmpdir = None
     try:
         lang = _norm(language)
         voice = _get_tts(lang)
@@ -123,4 +127,6 @@ def synthesize(text, language=None):
             voice.synthesize_wav(text, wf)
         return {"audio_path": out_path, "media_type": "audio/wav", "tmpdir": tmpdir}
     except Exception as e:
+        if tmpdir:
+            shutil.rmtree(tmpdir, ignore_errors=True)
         return {"error": str(e)}

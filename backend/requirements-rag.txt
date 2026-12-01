@@ -1,0 +1,3 @@
+# Optional vector document retrieval + per-user semantic memory.
+# Also requires a separately running OpenAI-compatible embedding endpoint.
+chromadb>=1.0,<2

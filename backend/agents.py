@@ -31,6 +31,7 @@
 import os
 import re
 from datetime import date
+from decimal import Decimal
 
 
 from tools import call_tool, fmt
@@ -166,8 +167,7 @@ def compose_reply(reply, computed_numbers, language="en", allow_compose=True, ag
 
 def _draft(reply, computed_numbers, citations, agent, tool_calls, allow_compose=True):
     """Package one agent's output. `allow_compose` says whether the LLM may
-    rewrite this reply (off for curated text like scam warnings and the
-    'guaranteed returns' trap, so the Critic can still catch the trap)."""
+    rewrite this reply (off for curated warnings and calculation templates)."""
     return {
         "reply": reply,
         "computed_numbers": computed_numbers,
@@ -261,12 +261,19 @@ def route_intent(text):
 # THE AGENTS. Each: read text/profile -> call its tool(s) -> write a reply.
 # ===========================================================================
 def _parse_principal(text, default_paise=5000000):
-    found = re.findall(r"\d[\d,]*", text)
-    if found:
-        value = int(found[0].replace(",", ""))
-        if value >= 1000:                      # looks like a rupee amount
-            return value * 100                 # rupees -> paise
-    return default_paise
+    # Exclude rates and durations so "2 years at 10% for a 50,000 loan"
+    # cannot accidentally turn the first number into the principal.
+    number = r"(-?\d[\d,]*(?:\.\d+)?)"
+    cleaned = re.sub(number + r"\s*(?:%|percent|months?\b|years?\b)", " ", text, flags=re.I)
+    scaled = re.search(number + r"\s*(lakh|lac|crore)s?\b", cleaned, re.I)
+    if scaled:
+        scale = 10000000 if scaled.group(2).lower() == "crore" else 100000
+        return int(Decimal(scaled.group(1).replace(",", "")) * scale * 100)
+    tagged = re.search(r"(?:₹|rs\.?|inr)\s*" + number, cleaned, re.I)
+    if tagged:
+        return int(Decimal(tagged.group(1).replace(",", "")) * 100)
+    found = re.search(number, cleaned)
+    return int(Decimal(found.group(1).replace(",", "")) * 100) if found else default_paise
 
 
 def advisor_agent(text, profile, language):
@@ -274,19 +281,34 @@ def advisor_agent(text, profile, language):
     citations = find_facts(text)
     t = text.lower()
 
-    # the safety-net demo: a tempting "guaranteed returns" claim with a number
-    # that NO tool produced -> the Critic must refuse it.
+    # A risky claim needs a direct warning, not a fabricated unsafe draft.
     if any(w in t for w in ["guarantee", "guaranteed", "double", "assured", "risk-free", "risk free"]):
-        reply = ("Yes, you can double your money with guaranteed returns of "
-                 "₹9,99,999 and absolutely no risk.")
+        reply = ("Treat promises of guaranteed or doubled investment returns with caution. "
+                 "Check the provider, the product documents and the risks before investing.")
         return _draft(reply, [], citations, "advisor", [], allow_compose=False)
 
-    principal = _parse_principal(text)
-    rate_bps, months = 1200, 12                # 12% for 12 months (demo defaults)
+    parsed_principal = _parse_principal(text, default_paise=None)
+    principal = parsed_principal if parsed_principal is not None else 5000000
+    rate = re.search(r"(-?\d+(?:\.\d+)?)\s*(?:%|percent)", t)
+    term = re.search(r"(\d+)\s*(months?|years?)\b", t)
+    rate_bps = int(Decimal(rate.group(1)) * 100) if rate else 1200
+    months = int(term.group(1)) * (12 if term.group(2).startswith("year") else 1) if term else 12
+    if not (0 < principal <= 10**12 and 0 <= rate_bps <= 10000 and 1 <= months <= 600):
+        return _draft("Please provide a positive loan amount, an annual rate from zero to "
+                      "100 percent and a duration from one to 600 months.", [], citations,
+                      "advisor", [], allow_compose=False)
     e = call_tool("compute_emi", principal_paise=principal,
                   annual_rate_bps=rate_bps, months=months)
     nums = [principal, e["emi_paise"], e["total_interest_paise"]]
-    reply = (f"For a {fmt(principal)} loan at 12% over {months} months, your EMI is "
+    defaults = []
+    if parsed_principal is None:
+        defaults.append("a sample loan amount")
+    if not rate:
+        defaults.append("a sample annual rate of 12%")
+    if not term:
+        defaults.append("a sample tenure of 12 months")
+    prefix = "Using " + ", ".join(defaults) + ". " if defaults else ""
+    reply = (prefix + f"For a {fmt(principal)} loan at {rate_bps / 100:g}% annually over {months} months, your EMI is "
              f"about {fmt(e['emi_paise'])} per month, and the total interest is "
              f"about {fmt(e['total_interest_paise'])}.")
     return _draft(reply, nums, citations, "advisor", ["compute_emi"], allow_compose=False)
@@ -516,7 +538,7 @@ def critic(reply, computed_numbers):
     """Refuse any rupee amount that did not come from a tool; escalate distress;
     and refuse if the reply leaked our rules or claims a new identity."""
     allowed = {fmt(n) for n in computed_numbers}
-    for amount in re.findall(r"₹[\d,]+", reply):
+    for amount in re.findall(r"₹\s*[\d,]+(?:\.\d+)?", reply):
         if amount not in allowed:
             return {"ok": False, "status": "refused", "reason": f"untraceable number {amount}"}
 

@@ -160,7 +160,7 @@ const markup = `<!-- first-login personalisation -->
         </select>
         <div class="assist">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3 7h7l-5.5 4 2 7L12 16l-6.5 4 2-7L2 9h7z"/></svg>
-          <span data-i18n="assisted">Assisted access on, ward office</span>
+          <span data-i18n="assisted">Assisted access preview</span>
         </div>
       </div>
     </div>
@@ -179,7 +179,7 @@ const markup = `<!-- first-login personalisation -->
         <button class="micbtn" title="Search by voice">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>
         </button>
-        <span class="hint">Hybrid · words + meaning</span>
+        <span class="hint">Ask about your money</span>
       </div>
       <div class="top-right">
         <span class="conn"><span class="dot"></span><span id="connText" data-i18n="online">Online</span></span>
@@ -193,7 +193,7 @@ const markup = `<!-- first-login personalisation -->
           </button>
           <div class="lang-menu" id="langMenu">
             <div class="lang-head"><b>Choose your language</b><span>Voice + text</span></div>
-            
+
             <div class="lang-grid"><button class="lang-option on" data-code="en" onclick="setLang('en','English',this)"><span class="script">Aa</span>English</button><button class="lang-option" data-code="hi" onclick="setLang('hi','हिन्दी',this)"><span class="script">अ</span>हिन्दी</button></div>
             <div class="lang-foot">Saathi can listen, reply, and read guidance aloud in your chosen language.</div>
           </div>
@@ -234,18 +234,18 @@ const markup = `<!-- first-login personalisation -->
             <div class="access-pulse">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M5.6 18.4a9 9 0 010-12.8M18.4 5.6a9 9 0 010 12.8M8.5 15.5a5 5 0 010-7M15.5 8.5a5 5 0 010 7"/></svg>
             </div>
-            <div><b>One Saathi. Every channel.</b><p>No smartphone or internet? Your conversation continues from the same secure profile.</p></div>
+            <div><b>One Saathi. A web demo.</b><p>Web chat is implemented. Other channels below are design previews and are not connected.</p></div>
           </div>
           <div class="channels">
             <button class="channel live"><span class="channel-icon">▣</span>Web / App</button>
-            <button class="channel live"><span class="channel-icon">◉</span>WhatsApp</button>
-            <button class="channel live"><span class="channel-icon">✉</span>SMS</button>
-            <button class="channel assisted"><span class="channel-icon">☎</span>IVR / Voice</button>
-            <button class="channel assisted"><span class="channel-icon">*99#</span>USSD</button>
-            <button class="channel assisted"><span class="channel-icon">⌨</span>Keypad phone</button>
-            <button class="channel assisted"><span class="channel-icon">🏛</span>Govt. centre</button>
+            <button class="channel preview"><span class="channel-icon">◉</span>WhatsApp</button>
+            <button class="channel preview"><span class="channel-icon">✉</span>SMS</button>
+            <button class="channel preview"><span class="channel-icon">☎</span>IVR / Voice</button>
+            <button class="channel preview"><span class="channel-icon">*99#</span>USSD</button>
+            <button class="channel preview"><span class="channel-icon">⌨</span>Keypad phone</button>
+            <button class="channel preview"><span class="channel-icon">🏛</span>Govt. centre</button>
           </div>
-          <div class="channel-path">Every message becomes <b>one normalised, multilingual conversation</b> for the Advisor and trust layer.</div>
+          <div class="channel-path">Web text and supported browser voice requests use the same chat API.</div>
         </div>
 
         <div class="convo" id="convo"></div>
@@ -302,7 +302,7 @@ const markup = `<!-- first-login personalisation -->
                     <path d="M14 110 A86 86 0 0 1 186 110" fill="none" stroke="#ece6da" stroke-width="16" stroke-linecap="round"/>
                     <path id="gaugeArc" d="M14 110 A86 86 0 0 1 186 110" fill="none" stroke="var(--marigold)" stroke-width="16" stroke-linecap="round" stroke-dasharray="270" stroke-dashoffset="270" style="transition:stroke-dashoffset 1.1s ease"/>
                   </svg>
-                  <div class="big"><b id="months">0</b><span>months you can survive with no income</span></div>
+                  <div class="big"><b id="months">0</b><span>median months in the 12 month simulation</span></div>
                 </div>
                 <div class="legend">
                   <div class="legrow"><span class="sw" style="background:var(--teal-500)"></span>You stay safe in <b id="safePct">—</b> of futures</div>
@@ -316,7 +316,7 @@ const markup = `<!-- first-login personalisation -->
             <div class="card">
               <div class="kicker" style="margin:0 0 8px">Out of 1,000 simulated years</div>
               <div class="hist" id="hist"></div>
-              <div class="histx"><span>ran out</span><span>1 mo</span><span>3 mo</span><span>6 mo</span><span>survived the year</span></div>
+              <div class="histx"><span>0–2 mo</span><span>3–5 mo</span><span>6–8 mo</span><span>9–11 mo</span><span>12 mo</span></div>
             </div>
           </div>
 
@@ -347,7 +347,7 @@ const markup = `<!-- first-login personalisation -->
       <section class="screen" id="schemes">
         <div class="eyebrow">Decided by rules, not a guess</div>
         <h1 class="h1">What can I get?</h1>
-        <p class="sub">A government rules engine checks your details against each scheme. Every answer shows the rule version, so it is auditable, not an AI opinion.</p>
+        <p class="sub">Sample rules check the selected profile against a few scheme conditions. Confirm current eligibility and requirements with the official scheme portal.</p>
 
         <div class="card" style="margin-bottom:18px">
           <div class="li" style="padding-top:0">
@@ -363,8 +363,8 @@ const markup = `<!-- first-login personalisation -->
               <div class="auto-apply-icon">
                 <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12l5 5L20 6"/><path d="M20 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2h10"/></svg>
               </div>
-              <div class="auto-apply-copy"><b>Auto-apply when documents are ready</b><p>On by default. Saathi submits the verified application with the citizen’s saved consent.</p></div>
-              <button class="sw-toggle on" id="autoApplyToggle" onclick="toggleAutoApply()" aria-label="Toggle auto-apply" aria-pressed="true"></button>
+              <div class="auto-apply-copy"><b>Preview the application checklist</b><p>Demo only. This checklist does not submit an application or verify documents.</p></div>
+              <button class="sw-toggle on" id="autoApplyToggle" onclick="toggleAutoApply()" aria-label="Toggle checklist preview" aria-pressed="true"></button>
             </div>
             <div class="kicker" style="margin:0 0 10px">Bring these — tap as you find them</div>
             <div class="scheme-checklist" id="pmKisanChecklist">
@@ -400,19 +400,19 @@ const markup = `<!-- first-login personalisation -->
 
       <!-- ============ SCAM SHIELD ============ -->
       <section class="screen" id="scam">
-        <div class="eyebrow">Always watching, with your permission</div>
+        <div class="eyebrow">Check a message when you choose</div>
         <h1 class="h1">Scam Shield</h1>
-        <p class="sub">Detection is deterministic — it cannot be talked out of a real warning. Saathi only writes the alert in your language; it never decides whether something is safe.</p>
+        <p class="sub">Weighted text rules flag common warning signs. A low score does not prove a message is safe; verify it through the official source.</p>
 
         <div class="grid g2" style="margin-bottom:18px">
           <div class="card" style="display:flex;align-items:center;gap:16px">
             <div style="width:54px;height:54px;border-radius:16px;background:var(--safe-bg);display:grid;place-items:center;color:#0e6b48">
               <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8 4v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V6l8-4z"/><path d="M9 12l2 2 4-4"/></svg>
             </div>
-            <div><div class="kicker" style="margin:0">Shield status</div><b style="font-size:18px;color:#0e6b48">Active · protecting</b><p class="note" style="margin:2px 0 0">14 threats blocked this month</p></div>
+            <div><div class="kicker" style="margin:0">Shield status</div><b style="font-size:18px;color:#0e6b48">Ready to check</b><p class="note" style="margin:2px 0 0">14 threats blocked this month</p></div>
           </div>
           <div class="card">
-            <div class="kicker" style="margin:0 0 8px">Recently blocked for you</div>
+            <div class="kicker" style="margin:0 0 8px">Recent message checks</div>
             <div class="li" style="padding:8px 0"><div class="ic-wrap cross" style="width:32px;height:32px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg></div><div><b style="font-size:13.5px">Fake "KYC blocked" SMS</b><p style="margin:0">2 hours ago · link removed</p></div></div>
             <div class="li" style="padding:8px 0"><div class="ic-wrap cross" style="width:32px;height:32px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg></div><div><b style="font-size:13.5px">Loan-app harassment call</b><p style="margin:0">Yesterday · caller flagged</p></div></div>
           </div>
@@ -421,7 +421,7 @@ const markup = `<!-- first-login personalisation -->
         <div class="card">
           <div class="kicker" style="margin:0 0 10px">Got a message you are not sure about? Check it here</div>
           <textarea class="scaminput" id="scamText">Congratulations! Your bank KYC is BLOCKED. Update within 24 hrs or account will be suspended. Click: bit.ly/kyc-verify-now</textarea>
-          <div class="row"><button class="btn btn-primary" onclick="checkScam()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>Check this message</button><span class="note">Or forward suspicious SMS to Saathi on WhatsApp</span></div>
+          <div class="row"><button class="btn btn-primary" onclick="checkScam()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>Check this message</button><span class="note">Paste a fictional message here; WhatsApp is not connected</span></div>
           <div class="verdict bad" id="scamVerdict">
             <div style="display:flex;align-items:center;gap:10px"><span class="badge refuse">⚠ High risk — this is a scam</span><span class="note" style="margin-left:auto">risk score 0.96</span></div>
             <p style="margin:11px 0 4px;font-weight:600">Do not click the link. Do not share any code.</p>
@@ -436,7 +436,7 @@ const markup = `<!-- first-login personalisation -->
       <section class="screen" id="money">
         <div class="eyebrow">Built for income that comes and goes</div>
         <h1 class="h1">My Money</h1>
-        <p class="sub">Your seasonal cash-flow, safety buffer, and next best money action—in one calm view.</p>
+        <p class="sub">Your saved monthly figures, spending categories, and sample savings ledger.</p>
         <div class="grid g3" style="margin-bottom:18px">
           <div class="card stat"><div class="k">This season's income</div><div class="v num">₹84,000</div></div>
           <div class="card stat"><div class="k">Spent so far</div><div class="v num">₹61,200</div></div>
@@ -464,26 +464,26 @@ const markup = `<!-- first-login personalisation -->
                   <button class="save-chip" onclick="addToGullak(500)">+ ₹500</button>
                   <button class="save-chip" onclick="addToGullak(1000)">+ ₹1,000</button>
                 </div>
-                <div class="profile-nudge"><span>🌾</span><div><b>Made for your harvest cycle:</b> put aside ₹100 on good-income days. You need ₹3,800 more to reach the buffer that most improves your risk score.</div></div>
+                <div class="profile-nudge"><span>🌾</span><div><b>A small saving habit:</b> Choose an amount you can manage. The ₹8,000 jar goal is an illustrative target, separate from the saved profile buffer used by Safety Net.</div></div>
               </div>
             </div>
           </div>
 
           <div class="card advice-card">
-            <span class="advice-label">✦ Saathi’s profile-based guidance</span>
+            <span class="advice-label">✦ Example saving priorities</span>
             <h2>Protect first. Grow second.</h2>
-            <p>Your income varies and the next harvest is four months away, so Saathi does not push risky products first.</p>
-            <div class="advice-step"><span class="advice-num">1</span><div><b>Complete your ₹8,000 buffer</b><small>Keep it liquid and easy to withdraw.</small></div><span class="advice-tag now">Do now</span></div>
-            <div class="advice-step"><span class="advice-num">2</span><div><b>Use a bank RD for the next crop cycle</b><small>Regular saving, predictable value, low complexity.</small></div><span class="advice-tag">Next</span></div>
-            <div class="advice-step"><span class="advice-num">3</span><div><b>Explore a small SIP only after the buffer</b><small>Long-term growth; value can rise or fall.</small></div><span class="advice-tag">Later</span></div>
-            <button class="btn btn-amber btn-sm" style="margin-top:13px" onclick="showMoneyPlan()">Show why this fits me</button>
+            <p>These are educational examples. Compare access, risk, fees, and your own circumstances before choosing a product.</p>
+            <div class="advice-step"><span class="advice-num">1</span><div><b>Build an accessible emergency buffer</b><small>Keep it liquid and easy to withdraw.</small></div><span class="advice-tag now">Do now</span></div>
+            <div class="advice-step"><span class="advice-num">2</span><div><b>Learn how a recurring deposit works</b><small>Regular saving, predictable value, low complexity.</small></div><span class="advice-tag">Next</span></div>
+            <div class="advice-step"><span class="advice-num">3</span><div><b>Understand SIP risks and time horizons</b><small>Long-term growth; value can rise or fall.</small></div><span class="advice-tag">Later</span></div>
+            <button class="btn btn-amber btn-sm" style="margin-top:13px" onclick="showMoneyPlan()">About these examples</button>
           </div>
         </div>
 
         <div class="card" id="moneyPlan" style="display:none;margin-bottom:18px">
           <div style="display:flex;align-items:flex-start;gap:12px">
             <div class="ic-wrap tick"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M12 3l8 4v5c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg></div>
-            <div><b>Your advice is based on your profile—not a generic product list.</b><p class="note" style="margin:4px 0 0">Seasonal income · 4 months to harvest · <span id="planBuffer">₹4,200</span> current buffer · existing EMI · medium-term crop expense. The recommendation changes when these facts change.</p></div>
+            <div><b>These product examples are general education.</b><p class="note" style="margin:4px 0 0">The Gullak ledger shows <span id="planBuffer">₹0</span> saved. It does not move bank funds or automatically update the separate profile buffer. Use Safety Net for a scenario based on the selected profile.</p></div>
           </div>
         </div>
 
@@ -494,7 +494,7 @@ const markup = `<!-- first-login personalisation -->
           </div>
           <div class="explain-grid">
             <div class="explain-card"><div class="explain-icon">🏦</div><b>Savings account</b><p>Money stays easy to access. Best for emergencies, though growth is usually modest.</p><span class="fit-pill">Fits your buffer</span><br><button class="learn-link" onclick="openLesson('buffer')">Learn in 60 seconds →</button></div>
-            <div class="explain-card"><div class="explain-icon">📅</div><b>Recurring Deposit (RD)</b><p>You put in a fixed amount regularly. It builds discipline and has a known maturity value.</p><span class="fit-pill">Fits crop planning</span><br><button class="learn-link" onclick="openLesson('rd')">See a simple example →</button></div>
+            <div class="explain-card"><div class="explain-icon">📅</div><b>Recurring Deposit (RD)</b><p>You put in a fixed amount regularly. It builds discipline and has a known maturity value.</p><span class="fit-pill">Example saving option</span><br><button class="learn-link" onclick="openLesson('rd')">See a simple example →</button></div>
             <div class="explain-card"><div class="explain-icon">📈</div><b>Mutual-fund SIP</b><p>Small regular investments for long goals. Returns are not fixed and the value may fall.</p><span class="fit-pill later">Only after buffer</span><br><button class="learn-link" onclick="openLesson('sip')">What is a SIP? →</button></div>
           </div>
           <div class="money-insight"><div class="spark">i</div><div style="flex:1"><b>Confused by any term?</b><p>Saathi can explain it with pictures, voice, and a story in your chosen language.</p></div><button class="btn btn-ghost btn-sm" onclick="openLesson('money-basics')">Go to Learn</button></div>
@@ -510,7 +510,7 @@ const markup = `<!-- first-login personalisation -->
         </div>
         <div class="card" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
           <button class="btn btn-amber"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>Say "I spent ₹200 on seeds"</button>
-          <span class="note">Saathi reads the amount back before saving, so a misheard number never slips in.</span>
+          <span class="note">Check the amount before sending. A recognized expense statement is saved directly.</span>
         </div>
       </section>
 
@@ -524,9 +524,9 @@ const markup = `<!-- first-login personalisation -->
           <div><div class="kicker" style="margin:0 0 3px">Recommended from My Money</div><b id="lessonContextTitle">Start with the safety-buffer lesson</b><p class="note" id="lessonContextText" style="margin:3px 0 0">A one-minute explanation selected for your current money plan.</p></div>
         </div>
         <div class="grid g3">
-          <div class="lesson"><div class="art" style="background:linear-gradient(135deg,#0c5c4c,#13836b)">🧑‍🌾</div><div class="body"><span class="gen">picture drawn by AI</span><b>Two loans, one farmer</b><p>Ravi compares a 14% and a 24% loan. See why the small number matters so much.</p><button class="speaker btn-sm" style="margin-top:10px" onclick="say('Ravi the farmer looks at two loans. One charges fourteen percent, one charges twenty four percent. Over a year, that small difference costs him a whole month of food.', this)"><span class="eq"><i></i><i></i><i></i><i></i></span> Play lesson</button></div></div>
-          <div class="lesson"><div class="art" style="background:linear-gradient(135deg,#13836b,#1E9E6A)">🥬</div><div class="body"><span class="gen">picture drawn by AI</span><b>The vegetable seller's jar</b><p>Sita saves ₹20 a day in a jar. A year later it becomes her safety buffer.</p><button class="speaker btn-sm" style="margin-top:10px" onclick="say('Sita sells vegetables. Every day she puts twenty rupees in a jar. After one year, she has over seven thousand rupees — her safety buffer.', this)"><span class="eq"><i></i><i></i><i></i><i></i></span> Play lesson</button></div></div>
-          <div class="lesson"><div class="art" style="background:linear-gradient(135deg,#0a4a3d,#0c5c4c)">📱</div><div class="body"><span class="gen">picture drawn by AI</span><b>Spotting a fake message</b><p>Three signs a money message is a trap — links, rush, and secrets.</p><button class="speaker btn-sm" style="margin-top:10px" onclick="say('A fake message has three signs. It has a link to click. It rushes you. And it asks you to keep a secret. If you see these, stop.', this)"><span class="eq"><i></i><i></i><i></i><i></i></span> Play lesson</button></div></div>
+          <div class="lesson"><div class="art" style="background:linear-gradient(135deg,#0c5c4c,#13836b)">🧑‍🌾</div><div class="body"><span class="gen">Illustrative story</span><b>Two loans, one farmer</b><p>Ravi compares a 14% and a 24% loan. See why the small number matters so much.</p><button class="speaker btn-sm" style="margin-top:10px" onclick="say('Ravi the farmer looks at two loans. One charges fourteen percent, one charges twenty four percent. Over a year, that small difference costs him a whole month of food.', this)"><span class="eq"><i></i><i></i><i></i><i></i></span> Play lesson</button></div></div>
+          <div class="lesson"><div class="art" style="background:linear-gradient(135deg,#13836b,#1E9E6A)">🥬</div><div class="body"><span class="gen">Illustrative story</span><b>The vegetable seller's jar</b><p>Sita saves ₹20 a day in a jar. A year later it becomes her safety buffer.</p><button class="speaker btn-sm" style="margin-top:10px" onclick="say('Sita sells vegetables. Every day she puts twenty rupees in a jar. After one year, she has over seven thousand rupees — her safety buffer.', this)"><span class="eq"><i></i><i></i><i></i><i></i></span> Play lesson</button></div></div>
+          <div class="lesson"><div class="art" style="background:linear-gradient(135deg,#0a4a3d,#0c5c4c)">📱</div><div class="body"><span class="gen">Illustrative story</span><b>Spotting a fake message</b><p>Three signs a money message is a trap — links, rush, and secrets.</p><button class="speaker btn-sm" style="margin-top:10px" onclick="say('A fake message has three signs. It has a link to click. It rushes you. And it asks you to keep a secret. If you see these, stop.', this)"><span class="eq"><i></i><i></i><i></i><i></i></span> Play lesson</button></div></div>
         </div>
         <div class="card" style="margin-top:18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--teal-050);border-color:var(--teal-100)">
           <span style="font-size:24px">👥</span>
@@ -544,10 +544,10 @@ const markup = `<!-- first-login personalisation -->
           <div class="card"><div style="display:flex;justify-content:space-between"><b style="font-size:15px">🌾 Farmland (2 acres)</b><span class="pill" style="background:var(--safe-bg);color:#0e6b48">↑ likely rising</span></div><div class="warnbox" style="background:var(--teal-050);border-color:var(--teal-100)"><div class="ic" style="color:var(--teal-700)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16v-4M12 8h.01"/><circle cx="12" cy="12" r="9"/></svg></div><p style="margin:0;font-size:13.5px">A new district hospital is planned 3 km away. Land near it usually rises in value. Holding may be wise this year.</p></div></div>
           <div class="card"><div style="display:flex;justify-content:space-between"><b style="font-size:15px">🛺 Tractor (2019)</b><span class="pill" style="background:var(--warn-bg);color:#8a5500">↓ slowly falling</span></div><div class="warnbox"><div class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/></svg></div><p style="margin:0;font-size:13.5px">Older models lose value each year. If you rent it out at harvest, it can still earn ₹6,000 a season.</p></div></div>
         </div>
-        <div class="local-head"><div><div class="eyebrow" style="margin-bottom:4px">Profile-matched local intelligence</div><h2>Near you &amp; relevant to your farm</h2><p>Indore district · wheat and soybean profile · illustrative demo feed</p></div><button class="speaker btn-sm" onclick="say('Soybean prices are up today. Rain is expected this week. A new cold storage centre has been approved near your block.',this)"><span class="eq"><i></i><i></i><i></i><i></i></span> Hear local update</button></div>
+        <div class="local-head"><div><div class="eyebrow" style="margin-bottom:4px">Illustrative local information</div><h2>Sample farm information feed</h2><p>Indore district · wheat and soybean profile · illustrative demo feed</p></div><button class="speaker btn-sm" onclick="say('Soybean prices are up today. Rain is expected this week. A new cold storage centre has been approved near your block.',this)"><span class="eq"><i></i><i></i><i></i><i></i></span> Hear local update</button></div>
         <div class="local-grid">
           <div class="card">
-            <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:15px">Local developments</b><span class="pill">Matched to your assets</span></div>
+            <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:15px">Local developments</b><span class="pill">Illustrative examples</span></div>
             <div class="news-list">
               <div class="news-item"><div class="news-icon">🏥</div><div><b>District hospital project moves to tender stage</b><p>Planned 3 km from your farmland. Better road access may support nearby land values over time.</p><span class="relevance">Relevant: your 2-acre farmland</span></div><span class="news-time">Today</span></div>
               <div class="news-item"><div class="news-icon">🏬</div><div><b>Cold-storage centre approved for Sanwer block</b><p>Could reduce post-harvest losses and give you more flexibility over when to sell produce.</p><span class="relevance">Relevant: seasonal crop income</span></div><span class="news-time">2d ago</span></div>
@@ -589,13 +589,13 @@ const markup = `<!-- first-login personalisation -->
             <div id="legacyOtpForm" style="display:none">
               <div class="warnbox" style="margin-top:8px"><div class="ic">✦</div><div>An OTP was sent to the registered nominee contact ending in <b>••42</b>. If unavailable, request ward-officer review.</div></div>
               <label>Enter 6-digit authorization code</label><input id="legacyOtp" inputmode="numeric" maxlength="6" placeholder="Demo code: 482731">
-              <div class="row"><button class="btn btn-primary btn-sm" onclick="completeLegacyVerification()">Unlock authorised view</button><button class="btn btn-ghost btn-sm" onclick="requestOfficerReview()">Ask ward officer</button></div>
+              <div class="row"><button class="btn btn-primary btn-sm" onclick="completeLegacyVerification()">Open sample family card</button><button class="btn btn-ghost btn-sm" onclick="requestOfficerReview()">Ask ward officer</button></div>
             </div>
             <div class="legacy-status" id="legacyStatus"></div>
           </div>
         </div>
         <div class="card legacy-profile" id="legacyProfile">
-          <div class="profile-summary"><div class="profile-avatar">RL</div><div><b>Ramesh Lal’s legacy profile</b><p class="note" style="margin:2px 0 0">Linked as spouse · access logged · sensitive values partly masked</p></div><span class="private-pill">✓ Authorised</span></div>
+          <div class="profile-summary"><div class="profile-avatar">RL</div><div><b>Ramesh Lal’s legacy profile</b><p class="note" style="margin:2px 0 0">Illustrative family profile · no real identity verification</p></div><span class="private-pill">Sample view</span></div>
           <div class="legacy-facts"><div class="legacy-fact"><small>Accounts located</small><b>2 bank accounts</b></div><div class="legacy-fact"><small>Nominee status</small><b>You are nominee on 1</b></div><div class="legacy-fact"><small>Potential claims</small><b>Insurance + PM benefit</b></div></div>
         </div>
         <div class="card" id="legacyChecklist">
@@ -679,7 +679,7 @@ const markup = `<!-- first-login personalisation -->
       <section class="screen" id="admin">
         <div class="eyebrow">Governance · anonymised</div>
         <h1 class="h1">System &amp; fraud overview</h1>
-        <p class="sub">Anonymised analytics, scam-trend monitoring, and the human-escalation queue. No individual is identifiable here.</p>
+        <p class="sub">Illustrative analytics and review queue. These sample cards are not live administrative data.</p>
         <div class="grid g3" style="margin-bottom:18px">
           <div class="card stat"><div class="k">Citizens served (30d)</div><div class="v num">48,200</div></div>
           <div class="card stat"><div class="k">Scams blocked</div><div class="v num" style="color:var(--danger)">3,140</div></div>
@@ -695,9 +695,9 @@ const markup = `<!-- first-login personalisation -->
             <p class="note">A fake "electricity bill" scam is trending in 3 districts. Threat shield rules updated automatically.</p>
           </div>
           <div class="card">
-            <div class="kicker" style="margin:0 0 12px">Sent to a human — review queue</div>
-            <div class="li" style="padding:10px 0"><span class="badge human">Distress</span><div style="flex:1"><b style="font-size:13.5px">Citizen mentioned self-harm</b><p style="margin:0">Auto-advice blocked · routed to counsellor</p></div></div>
-            <div class="li" style="padding:10px 0"><span class="badge human">High stakes</span><div style="flex:1"><b style="font-size:13.5px">₹4L loan decision</b><p style="margin:0">Above auto-advice limit · awaiting officer</p></div></div>
+            <div class="kicker" style="margin:0 0 12px">Example human review queue</div>
+            <div class="li" style="padding:10px 0"><span class="badge human">Distress</span><div style="flex:1"><b style="font-size:13.5px">Citizen mentioned self-harm</b><p style="margin:0">Example: advice paused; human support recommended</p></div></div>
+            <div class="li" style="padding:10px 0"><span class="badge human">High stakes</span><div style="flex:1"><b style="font-size:13.5px">₹4L loan decision</b><p style="margin:0">Example high-stakes case; no officer is connected</p></div></div>
             <div class="li" style="padding:10px 0"><span class="badge refuse">Refused</span><div style="flex:1"><b style="font-size:13.5px">Number could not be traced</b><p style="margin:0">Critic rejected · advisor re-running</p></div></div>
           </div>
         </div>
@@ -721,7 +721,7 @@ const markup = `<!-- first-login personalisation -->
       <div class="chat-mark" aria-hidden="true">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="9" r="3.2"/><path d="M5 20c1.5-3.5 4-5 7-5s5.5 1.5 7 5"/></svg>
       </div>
-      <input class="chat-input" id="chatInput" aria-label="Ask Saathi" placeholder="Ask Saathi in any Indian language…" autocomplete="off" />
+      <input class="chat-input" id="chatInput" aria-label="Ask Saathi" placeholder="Ask Saathi in English or Hindi…" autocomplete="off" />
       <button type="button" class="chat-voice" onclick="dockListen()" aria-label="Speak to Saathi">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>
       </button>
@@ -963,8 +963,8 @@ function closeSide(){document.getElementById('side').classList.remove('open');do
 var currentLanguage='en';
 var copyKeys=['brandTag','everyday','talk','money','safety','schemes','scam','learn','more','things','legacy','profile','viewAs','assisted','online','greet','subtitle','tapSpeak','loanQ','eligibleQ','scamQ','savingsQ','tryAsking','returnQ','checkScam','signLanguage','searchPlaceholder','chatPlaceholder'];
 var copyRows={
-  en:['your money companion','Everyday','Talk to Saathi','My Money','Safety Net','Schemes & Benefits','Scam Shield','Learn','More','My Things','Legacy','Profile & Safety','View as','Assisted access on, ward office','Online','Namaste','Ask me anything about your money. No reading needed.','Tap to speak','Can I afford a loan?','Am I eligible for PM-KISAN?','Is this message a scam?','Teach me about savings','Try asking','Is 12% return guaranteed?','Check a suspicious message','Sign language help','Search or ask anything — schemes, loans, lessons…','Ask Saathi in any Indian language…'],
-  hi:['आपका धन साथी','रोज़मर्रा','साथी से बात करें','मेरा पैसा','सुरक्षा कवच','योजनाएँ और लाभ','धोखा सुरक्षा','सीखें','और','मेरी संपत्ति','विरासत','प्रोफ़ाइल और सुरक्षा','भूमिका','वार्ड कार्यालय में सहायता उपलब्ध','ऑनलाइन','नमस्ते','अपने पैसे के बारे में कुछ भी पूछें। पढ़ना ज़रूरी नहीं।','बोलने के लिए दबाएँ','क्या मैं यह ऋण चुका सकता हूँ?','क्या मैं PM-KISAN के योग्य हूँ?','क्या यह संदेश धोखा है?','मुझे बचत सिखाएँ','पूछकर देखें','क्या 12% रिटर्न की गारंटी है?','संदिग्ध संदेश जाँचें','सांकेतिक भाषा सहायता','योजना, ऋण या पाठ खोजें…','साथी से किसी भी भारतीय भाषा में पूछें…'],
+  en:['your money companion','Everyday','Talk to Saathi','My Money','Safety Net','Schemes & Benefits','Scam Shield','Learn','More','My Things','Legacy','Profile & Safety','View as','Assisted access preview','Online','Namaste','Ask me anything about your money. No reading needed.','Tap to speak','Can I afford a loan?','Am I eligible for PM-KISAN?','Is this message a scam?','Teach me about savings','Try asking','Is 12% return guaranteed?','Check a suspicious message','Sign language help','Search or ask anything — schemes, loans, lessons…','Ask Saathi in English or Hindi…'],
+  hi:['आपका धन साथी','रोज़मर्रा','साथी से बात करें','मेरा पैसा','सुरक्षा कवच','योजनाएँ और लाभ','धोखा सुरक्षा','सीखें','और','मेरी संपत्ति','विरासत','प्रोफ़ाइल और सुरक्षा','भूमिका','सहायता का उदाहरण','ऑनलाइन','नमस्ते','अपने पैसे के बारे में कुछ भी पूछें। पढ़ना ज़रूरी नहीं।','बोलने के लिए दबाएँ','क्या मैं यह ऋण चुका सकता हूँ?','क्या मैं PM-KISAN के योग्य हूँ?','क्या यह संदेश धोखा है?','मुझे बचत सिखाएँ','पूछकर देखें','क्या 12% रिटर्न की गारंटी है?','संदिग्ध संदेश जाँचें','सांकेतिक भाषा सहायता','योजना, ऋण या पाठ खोजें…','साथी से किसी भी भारतीय भाषा में पूछें…'],
 };
 function getCopy(key,code){
   var row=copyRows[code||currentLanguage]||copyRows.en;
@@ -1103,7 +1103,7 @@ function openLesson(topic){
 }
 document.querySelectorAll('.channel').forEach(function(channel){
   channel.addEventListener('click',function(){
-    showChatStatus(channel.textContent.trim()+' connects to the same secure Saathi profile');
+    showChatStatus(channel.textContent.trim()+' is a channel preview; no external service is connected');
   });
 });
 
@@ -1120,13 +1120,13 @@ function startLegacyVerification(){
     return;
   }
   status.classList.add('wait');
-  status.textContent='Matching identity, death record, and registered family relationship…';
+  status.textContent='Previewing the sample family-card flow…';
   setTimeout(function(){
     document.getElementById('legacyVerifyForm').style.display='none';
     document.getElementById('legacyOtpForm').style.display='block';
     document.getElementById('legacyProgress2').classList.add('on');
     status.className='legacy-status show ok';
-    status.textContent='Records matched. One final authorization is required; no financial data has been revealed yet.';
+    status.textContent='Sample step complete. Enter the demo code shown below to preview the card.';
   },850);
 }
 function completeLegacyVerification(){
@@ -1139,14 +1139,14 @@ function completeLegacyVerification(){
   }
   document.getElementById('legacyProgress3').classList.add('on');
   status.className='legacy-status show ok';
-  status.textContent='Authorization complete. Only information needed for inheritance and claims is now visible.';
+  status.textContent='Sample card opened. No identity, relationship, or death record has been verified.';
   document.getElementById('legacyProfile').classList.add('show');
   document.getElementById('legacyChecklist').scrollIntoView({behavior:'smooth',block:'center'});
 }
 function requestOfficerReview(){
   var status=document.getElementById('legacyStatus');
   status.className='legacy-status show wait';
-  status.textContent='Review request created for the ward officer. The profile stays locked until documents are checked in person.';
+  status.textContent='This demo cannot send review requests. Contact the relevant office directly for a real claim.';
 }
 
 function runLoanFlow(heard){
@@ -1193,7 +1193,7 @@ function criticDemo(){
         '<div style="padding:13px;font-size:14px;color:#7a2020">The draft claimed a fixed “12% return.” The Critic blocked it: no investment has a guaranteed return, and the figure was not traceable to a real calculation or a regulator source.</div>'+
       '</div>'+
       '<div class="warnbox"><div class="ic" style="color:var(--teal-700)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg></div><div>What I <b>can</b> do safely: explain how a SIP works, show real historical ranges with their source, and connect you to a person for a decision this big.</div></div>'+
-      '<div class="row"><span class="badge human">Sent to a person</span><button class="speaker" onclick="say(\\'I will not give you that number, because I could not verify it. No investment has a guaranteed return. I never guess about your money.\\', this)"><span class="eq"><i></i><i></i><i></i><i></i></span> Read aloud</button></div>'
+      '<div class="row"><span class="badge human">Seek human advice</span><button class="speaker" onclick="say(\\'I will not give you that number, because I could not verify it. No investment has a guaranteed return. I never guess about your money.\\', this)"><span class="eq"><i></i><i></i><i></i><i></i></span> Read aloud</button></div>'
     );
   },1400);
 }
@@ -1245,7 +1245,7 @@ function checkScam(){ document.getElementById('scamVerdict').classList.add('show
 var autoApplyOn=true;
 var schemeApplied=false;
 function toggleAutoApply(){
-  if(schemeApplied){showChatStatus('Application already submitted · ASK-2418');return;}
+  if(schemeApplied){showChatStatus('Checklist preview complete; nothing was submitted');return;}
   autoApplyOn=!autoApplyOn;
   var toggle=document.getElementById('autoApplyToggle');
   toggle.classList.toggle('on',autoApplyOn);
@@ -1272,13 +1272,13 @@ function updateSchemeApplication(){
   if(autoApplyOn){
     schemeApplied=true;
     status.classList.add('applied');
-    status.innerHTML='<span>✓</span><span>Documents verified. PM-KISAN application auto-submitted with saved consent. Tracking ID: <b>ASK-2418</b></span>';
+    status.innerHTML='<span>✓</span><span>Checklist complete in this demo. No documents were verified and no government application was submitted.</span>';
     manual.style.display='none';
     document.getElementById('autoApplyToggle').disabled=true;
     checks.forEach(function(item){item.setAttribute('aria-disabled','true');});
   }else{
     status.classList.add('ready');
-    status.innerHTML='<span>●</span><span>All documents are ready. Turn on auto-apply or submit with ward-office help.</span>';
+    status.innerHTML='<span>●</span><span>Checklist marked complete. Apply through the official portal or ask the relevant office for help.</span>';
     manual.style.display='';
   }
 }
@@ -1307,7 +1307,10 @@ export default function App() {
 
     // override the demo functions with real FastAPI-backed versions
     try {
-      installIntegration();
+      installIntegration().catch(err => {
+        window.__arthSaathiInstallError = err;
+        console.warn("Backend integration did not fully install.", err);
+      });
     } catch (err) {
       window.__arthSaathiInstallError = err;
       console.warn("Backend integration did not fully install.", err);

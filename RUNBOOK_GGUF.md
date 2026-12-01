@@ -1,100 +1,71 @@
-# RUNBOOK — local GGUF stack (Windows)
+# Optional embedding and retrieval setup
 
-This is the extra setup for the **GGUF build**: the RAG embedder (nomic, GGUF, via
-llama.cpp) and the voice engine (whisper.cpp, GGML). Everything runs **locally on
-the CPU**. Do all the downloads on wifi **before** the hackathon.
+Project owner: Yash Shrivastava.
 
-When this is running you will have **3 processes** up at once:
-1. the FastAPI backend (`uvicorn main:app`)
-2. the **llama.cpp** server (the embedder) on port 8080
-3. **whisper.cpp** is called on demand by the backend (no long-running server)
+This setup adds semantic document retrieval and optional vector conversation memory. Core chat tools, the savings jar, scheme rules, and simulations work without it. It is intended for a machine with enough resources; the standard free Docker deployment omits these optional dependencies.
 
-> If the llama.cpp embedder isn't running, the app still works — chat answers
-> just come back without document citations (no crash). If whisper.cpp isn't
-> set up, the mic shows a "voice not ready" message and everything else works.
-> So a missing piece never takes down the demo; it just turns that one feature off.
+## Components
 
----
+`backend/rag.py` uses ChromaDB and a separately running OpenAI-compatible embeddings endpoint. The expected model is `nomic-embed-text-v1.5`. A llama.cpp server with an appropriate GGUF embedding model is one way to provide that endpoint. An embedding model is separate from a chat model: configuring `LLM_BASE_URL` does not start or configure the embedder.
 
-## A. RAG embedder — llama.cpp + nomic GGUF
+Obtain the server and model from their official distributions, follow the matching server/model instructions, and confirm their license and hardware requirements. The project does not bundle a llama.cpp executable, embedding GGUF, or automated server installer.
 
-1. **Get llama.cpp (prebuilt, no compiling).** Download the latest Windows release
-   zip from the llama.cpp releases page (`github.com/ggml-org/llama.cpp/releases`,
-   the `llama-*-bin-win-*.zip`). Unzip to e.g. `C:\tools\llamacpp\`.
+## Install the Python retrieval dependency
 
-2. **Start the embedding server** (downloads the model the first time, ~95 MB):
-   ```
-   cd C:\tools\llamacpp
-   llama-server.exe --embeddings -hf nomic-ai/nomic-embed-text-v1.5-GGUF:Q5_K_M --port 8080
-   ```
-   Leave this window open. Test it from another terminal:
-   ```
-   curl http://127.0.0.1:8080/v1/embeddings -H "Content-Type: application/json" -d "{\"input\":\"hello\"}"
-   ```
-   You should get back a JSON list of numbers.
+From the project directory, with the virtual environment active:
 
-3. In `backend/.env` keep:
-   ```
-   EMBED_PROVIDER=llama_cpp
-   LLAMACPP_EMBED_URL=http://127.0.0.1:8080/v1/embeddings
-   ```
-
-4. **Build the index** with the GGUF embedder:
-   ```
-   cd backend
-   python ingest.py        # should print: Embedder: local GGUF via llama.cpp
-   ```
-
----
-
-## B. Voice — whisper.cpp + a GGML model + ffmpeg
-
-1. **Get whisper.cpp (prebuilt).** Download the Windows release from
-   `github.com/ggml-org/whisper.cpp/releases` and unzip to e.g.
-   `C:\tools\whisper\`. It contains `whisper-cli.exe`.
-
-2. **Get a model.** Download `ggml-base.bin` (~142 MB; or `ggml-tiny.bin` ~75 MB
-   for speed) from `huggingface.co/ggerganov/whisper.cpp` into
-   `C:\tools\whisper\models\`.
-
-3. **Get ffmpeg.** Download a Windows build (e.g. from gyan.dev), unzip, and note
-   the path to `ffmpeg.exe` (or add it to PATH).
-
-4. In `backend/.env` set the three paths:
-   ```
-   ASR_PROVIDER=whisper_cpp
-   WHISPER_CPP_BIN=C:\tools\whisper\whisper-cli.exe
-   WHISPER_CPP_MODEL=C:\tools\whisper\models\ggml-base.bin
-   FFMPEG_BIN=C:\tools\ffmpeg\bin\ffmpeg.exe
-   ```
-
----
-
-## C. Verify before the day
-
-Run these and confirm each works:
-
-```
-# 1) embedder reachable?
-cd backend
-python llm_embed.py                 # should print: reachable: True
-
-# 2) index built and searching with GGUF?
-python ingest.py                    # "Embedder: local GGUF via llama.cpp"
-python rag.py                       # "Active RAG tier: ChromaDB (real PDFs)"
-
-# 3) whisper.cpp path:
-#    record a short clip in the app's mic; the answer should appear.
-#    If WHISPER_CPP_* is wrong, it silently uses faster-whisper instead.
+```bash
+python -m pip install -r backend/requirements-rag.txt
 ```
 
-Checklist:
-- [ ] llama.cpp server window open on port 8080 (it must stay running)
-- [ ] `python llm_embed.py` prints `reachable: True`
-- [ ] `python ingest.py` printed the GGUF embedder line
-- [ ] mic in the app returns text
-- [ ] models pre-downloaded (nomic GGUF, ggml-base.bin) while you had wifi
+Copy `backend/.env.example` to `backend/.env` if it does not exist. Set:
 
-The single most important thing: keep the llama.cpp embedder window open during
-the demo, and confirm `python llm_embed.py` prints `reachable: True` before you
-start. That one process is what powers the RAG citations.
+```dotenv
+LLAMACPP_EMBED_URL=http://127.0.0.1:8080/v1/embeddings
+LLAMACPP_EMBED_MODEL=nomic-embed-text-v1.5
+```
+
+The application adds `search_document:` and `search_query:` prefixes itself. Avoid adding those prefixes twice in an adapter.
+
+## Confirm the embedding endpoint
+
+With your embedding server running, send an OpenAI-style request:
+
+```bash
+curl http://127.0.0.1:8080/v1/embeddings \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"nomic-embed-text-v1.5","input":["search_query: emergency savings"]}'
+```
+
+The response must contain a `data` list with an `embedding` vector for each input. A connection failure means the endpoint must be fixed before rebuilding the index.
+
+## Review the corpus
+
+Two small sample PDFs are included in `backend/documents`. They are testing material, not downloaded official SEBI/NCFE publications. For real educational content, use documents you have reviewed and can attribute accurately. Source labels are derived from filenames; a filename does not verify authorship or official status.
+
+Selectable PDF text is supported. The indexer also reads TXT/Markdown recursively and excludes README files. Scanned PDFs are skipped when no text can be extracted; the RAG indexer does not run OCR.
+
+## Build and search
+
+```bash
+python backend/rag.py build
+python backend/rag.py
+```
+
+Keep the embedder running for indexing and semantic search. The build replaces the `regdocs` collection, so use a fresh successful build after changing the corpus or embedding model. The default persistent directory is `backend/chroma_db`; `CHROMA_DIR` can override it.
+
+The indexer uses 800-character chunks with 150-character overlap, skips pieces shorter than 40 characters, and saves source/file/page metadata. Retrieval returns a transformed distance score, not a calibrated confidence value. Conversation summaries use a separate `user_memory` collection filtered by user ID.
+
+If ChromaDB, the index, or the endpoint is unavailable, retrieval returns an empty list. The app remains usable, but it does not then have semantic citations. Restart the application after rebuilding if an old collection handle is cached.
+
+## Optional chat model
+
+An independent chat endpoint can be configured in `backend/.env`:
+
+```dotenv
+LLM_BASE_URL=http://127.0.0.1:8081/v1
+LLM_MODEL=your-actual-model-name
+LLM_API_KEY=
+```
+
+Use the model name and URL your server actually exposes. The client appends `/chat/completions`. CrewAI phrasing additionally requires `backend/requirements-agents.txt`. No cloud key or chat model is required for the base demo.

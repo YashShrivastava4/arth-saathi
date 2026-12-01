@@ -7,9 +7,8 @@
 # ===========================================================================
 # THE ONE LLM OBJECT.  Build it once, import it everywhere.
 #
-# IMPORTANT: the chat/RAG/planning model is the one the HACKATHON gives us on
-# the day. We do NOT hardcode a vendor. Sarvam is used ONLY for voice (STT/TTS)
-# in voice.py -- it is NOT the chat LLM.
+# The chat model is optional and vendor-neutral. Voice uses local Whisper and
+# Piper models; it does not use a cloud provider or share the LLM API key.
 #
 # The chat model is reached over an HTTP endpoint (internet is available on the
 # day) -> set LLM_BASE_URL + LLM_MODEL (+ LLM_API_KEY). Works for any
@@ -24,6 +23,7 @@
 import os
 import httpx
 import guardrails
+import config  # loads backend/.env before any configuration is resolved
 
 LANG_NAME = {
     "en": "English", "hi": "Hindi", "kn": "Kannada", "ta": "Tamil",
@@ -31,19 +31,6 @@ LANG_NAME = {
     "ml": "Malayalam", "pa": "Punjabi", "ur": "Urdu", "ne": "Nepali",
     "or": "Odia", "as": "Assamese",
 }
-
-
-def _load_env():
-    path = os.path.join(os.path.dirname(__file__), ".env")
-    if os.path.exists(path):
-        for line in open(path, encoding="utf-8"):
-            line = line.strip()
-            if line and not line.startswith("#") and "=" in line:
-                key, value = line.split("=", 1)
-                os.environ.setdefault(key.strip(), value.split("#", 1)[0].strip())
-
-
-_load_env()
 
 
 class LLMClient:

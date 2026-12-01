@@ -17,12 +17,15 @@ import re
 import shutil
 import tempfile
 from pathlib import Path
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from uuid import uuid4
+import config  # loads optional backend/.env before reading application settings
 
 from starlette.background import BackgroundTask
-from fastapi import FastAPI, UploadFile, File, Form
+from fastapi import FastAPI, UploadFile, File, Form, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from tools import compute_emi, monte_carlo, asset_insight, legacy_plan, check_schemes, scam_check, stress_recommendation
 from agents import handle_chat, ask_llm
@@ -39,8 +42,27 @@ app = FastAPI(title="ArthSaathi API")
 # allow the React dev server (a different port) to call this API
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"], allow_methods=["*"], allow_headers=["*"],
+    allow_origins=[origin.strip() for origin in os.getenv(
+        "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+    ).split(",") if origin.strip()],
+    allow_methods=["GET", "POST", "DELETE"], allow_headers=["Content-Type"],
 )
+
+
+def _app_mode():
+    # Unknown values fail closed, so a typo cannot expose local-only features.
+    return "local" if os.getenv("APP_MODE", "local").lower().strip() == "local" else "demo"
+
+
+def _local_only():
+    if _app_mode() != "local":
+        return JSONResponse({"error": "This public demo uses sample profiles. Signup and document storage are available only in local mode."}, status_code=403)
+    return None
+
+
+@app.exception_handler(db.UnknownUserError)
+async def unknown_user_error(request: Request, exc: db.UnknownUserError):
+    return JSONResponse({"error": "User not found"}, status_code=404)
 
 # build the relational database (people + money) on startup. The RAG vector
 # index is built separately and offline by ingest.py (see RUNBOOK_GGUF.md).
@@ -49,54 +71,55 @@ db.init_db()
 
 # ---- request shapes (these are what make the /docs page look professional) ----
 class ChatIn(BaseModel):
-    user_id: int
-    text: str
-    language: str = "en"
-    channel: str = "chat"
+    user_id: int = Field(gt=0)
+    text: str = Field(min_length=1, max_length=4000)
+    language: str = Field(default="en", max_length=10)
+    channel: str = Field(default="chat", max_length=30)
 
 
 class EmiIn(BaseModel):
-    principal_paise: int
-    annual_rate_bps: int
-    months: int
+    principal_paise: int = Field(gt=0, le=900_000_000_000_000)
+    annual_rate_bps: int = Field(ge=0, le=100_000)
+    months: int = Field(gt=0, le=1200)
 
 
 class GullakIn(BaseModel):
-    user_id: int
-    amount_paise: int
-    note: str = ""
+    user_id: int = Field(gt=0)
+    amount_paise: int = Field(gt=0, le=900_000_000_000_000)
+    note: str = Field(default="", max_length=300)
 
 
 class ScamIn(BaseModel):
-    user_id: int
-    sms_text: str
-    language: str = "en"
+    user_id: int = Field(gt=0)
+    sms_text: str = Field(min_length=1, max_length=8000)
+    language: str = Field(default="en", max_length=10)
 
 
 class AgentIn(BaseModel):
-    user_id: int
-    text: str
-    language: str = "en"
+    user_id: int = Field(gt=0)
+    text: str = Field(min_length=1, max_length=4000)
+    language: str = Field(default="en", max_length=10)
 
 
 class SpeakIn(BaseModel):
-    text: str
-    language: str = "en"
+    text: str = Field(min_length=1, max_length=2000)
+    language: str = Field(default="en", max_length=10)
 
 
 class AuthStartIn(BaseModel):
-    identifier: str
-    provider: str = "otp"
+    identifier: str = Field(min_length=1, max_length=254)
+    provider: str = Field(default="otp", max_length=20)
 
 
 class AuthVerifyIn(BaseModel):
-    identifier: str
-    otp: str
-    name: str = ""
-    provider: str = "otp"
+    identifier: str = Field(min_length=1, max_length=254)
+    otp: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+    name: str = Field(default="", max_length=100)
+    provider: str = Field(default="otp", max_length=20)
 
 
-UPLOAD_DIR = Path(os.path.dirname(__file__)) / "uploads"
+UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", str(Path(__file__).parent / "uploads")))
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 ALLOWED_DOC_TYPES = {"aadhaar", "pan", "registry", "passport", "bank_statement"}
 ALLOWED_CONTENT_TYPES = {"application/pdf", "image/png", "image/jpeg"}
 
@@ -177,17 +200,22 @@ def _ocr_pdf(path):
 
 def _rupees_to_paise(raw):
     """'1,23,456.78' or 'Rs. 45,000' -> integer paise. Returns None on junk."""
-    cleaned = re.sub(r"[^\d.]", "", raw or "")
+    if re.search(r"[-−]\s*(?:₹|rs\.?|inr)?\s*\d", raw or "", re.I):
+        return None
+    unlabelled = re.sub(r"(?:rs\.?|inr|₹)", "", raw or "", flags=re.I)
+    cleaned = re.sub(r"[^\d.]", "", unlabelled)
     if not cleaned:
         return None
     try:
-        return int(round(float(cleaned) * 100))
-    except ValueError:
+        amount = (Decimal(cleaned) * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+        return int(amount) if 0 <= amount <= 900_000_000_000_000 else None
+    except (InvalidOperation, ValueError):
         return None
 
 
 def _extract_aadhaar_number(text):
-    """Find a valid 12-digit Aadhaar in noisy OCR text. Handles OCR confusions
+    """Find an Aadhaar-shaped 12-digit candidate in noisy OCR text; no checksum verification.
+    Handles OCR confusions
     (O->0, |->1), any separators (space/hyphen/dot), avoids DOB-year bleed, and
     skips the 16-digit VID. Returns 'NNNN NNNN NNNN' or None."""
     if not text:
@@ -253,6 +281,16 @@ _EXPENSE_RE = re.compile(
 
 def _parse_expense(text):
     """Pull (category, amount_paise) out of a spend sentence, or None."""
+    # Only completed, affirmative statements should write financial records.
+    # Questions, plans, conditionals and negations are not expense entries.
+    text = text or ""
+    if "?" in text or re.search(
+        r"\b(?:not|never|didn['’]?t|haven['’]?t|hasn['’]?t|won['’]?t|will|would|could|should|if)\b",
+        text, re.I,
+    ):
+        return None
+    if not re.search(r"\b(?:spent|paid)\b", text, re.I):
+        return None
     m = _EXPENSE_RE.search(text or "")
     if not m:
         return None
@@ -272,7 +310,7 @@ def _expense_log_reply(user_id, text):
     category, paise = parsed
     db.add_transaction(user_id, category, paise)
     return {
-        "reply": f"Logged Rs {paise // 100:,} spent on {category}. It now shows on your Money screen under {category}.",
+        "reply": f"Logged Rs {format(Decimal(paise) / 100, ',.2f').rstrip('0').rstrip('.')} spent on {category}. It now shows on your Money screen under {category}.",
         "computed_numbers": [{"label": f"{category} (this entry)", "value_paise": paise}],
         "citations": [],
         "agent": "expense",
@@ -329,20 +367,23 @@ def _ensure_reply_language(reply, language):
     if re.search(r"[\u0900-\u097F]", reply):
         return reply
     loan = re.search(
-        r"For a (₹[\d,]+) loan at 12% over (\d+) months, your EMI is about (₹[\d,]+) per month, and the total interest is about (₹[\d,]+)",
+        r"For a (₹[\d,]+(?:\.\d{1,2})?) loan at ([\d.]+)% annually over (\d+) months, your EMI is about (₹[\d,]+(?:\.\d{1,2})?) per month, and the total interest is about (₹[\d,]+(?:\.\d{1,2})?)",
         reply,
     )
     if loan:
-        principal, months, emi, interest = loan.groups()
-        return f"{principal} के ऋण पर 12% ब्याज और {months} महीनों के लिए आपकी EMI लगभग {emi} प्रति महीना होगी। कुल ब्याज लगभग {interest} होगा।"
-    expense = re.match(r"Logged Rs ([\d,]+) spent on (.+?)\. It now shows", reply)
+        principal, rate, months, emi, interest = loan.groups()
+        default_note = "जहाँ विवरण नहीं दिए गए, वहाँ उदाहरण के मान लिए गए हैं। " if reply.startswith("Using ") else ""
+        return default_note + f"{principal} के ऋण पर {rate}% सालाना ब्याज और {months} महीनों के लिए आपकी EMI लगभग {emi} प्रति महीना होगी। कुल ब्याज लगभग {interest} होगा।"
+    expense = re.match(r"Logged Rs ([\d,.]+) spent on (.+?)\. It now shows", reply)
     if expense:
         amount, category = expense.groups()
         return f"{category} पर Rs {amount} का खर्च दर्ज कर लिया गया। यह अब आपके Money स्क्रीन पर {category} के अंतर्गत दिखता है।"
     if reply.startswith("I can help with loans"):
         return "मैं ऋण, बचत के जोखिम, आपकी संपत्ति, सरकारी योजनाओं और धोखाधड़ी पहचानने में मदद कर सकता हूं। EMI या किसी सरकारी योजना के बारे में पूछें।"
     if reply.startswith("I could not verify that safely"):
-        return "मैं इसे सुरक्षित रूप से सत्यापित नहीं कर पाया, इसलिए मैं आपको किसी प्रशिक्षित व्यक्ति से जोड़ूंगा।"
+        return "मैं इसे सुरक्षित रूप से सत्यापित नहीं कर पाया। कृपया किसी प्रशिक्षित व्यक्ति से सीधे सलाह लें; इस डेमो में कोई लाइव सहायता सेवा जुड़ी नहीं है।"
+    if reply.startswith("Treat promises of guaranteed"):
+        return "गारंटी या पैसा दोगुना करने के वादों से सावधान रहें। निवेश से पहले संस्था, उत्पाद के दस्तावेज और जोखिम की जाँच करें।"
     if reply.startswith("Please ask a little more clearly"):
         return "कृपया थोड़ा और साफ पूछें। जैसे: emergency fund क्या है, SIP क्या है, या EMI कैसे काम करती है?"
     if reply.startswith("Hello") or reply.startswith("Hi"):
@@ -409,12 +450,27 @@ def _turn_memory(user_text, reply, agent, channel):
             f"| Saathi ({agent or 'general'}) answered: {reply[:240]}")
 
 
+def _blocked_reply(text, language):
+    verdict = guardrails.inspect_input(text, language)
+    if verdict["action"] == "allow":
+        return None
+    return {
+        "reply": verdict["reply"], "status": verdict["status"],
+        "reason": verdict["category"], "agent": "guardrail",
+        "citations": [], "computed_numbers": [], "tool_calls": [],
+        "trace": ["guard", "blocked"], "language": language,
+    }
+
+
 def _run_single_agent(agent_name, body: AgentIn):
     """Run one named agent directly, bypassing the LangGraph router."""
     if agent_name not in agent_module.AGENTS:
         return JSONResponse({"error": "Unknown agent"}, status_code=404)
     body.language = _norm_lang(body.language)          # only en/hi
     profile = db.get_profile(body.user_id)
+    blocked = _blocked_reply(body.text, body.language)
+    if blocked:
+        return blocked
     context = db.get_user_context(body.user_id)
     profile["context_summary"] = context.get("summary", "") if _should_use_saved_context(body.text) else ""
     draft = agent_module.AGENTS[agent_name](body.text, profile, body.language)
@@ -427,7 +483,7 @@ def _run_single_agent(agent_name, body: AgentIn):
     )
     check = agent_module.critic(reply, draft["computed_numbers"])
     if check["status"] != "delivered":
-        reply = "I could not verify that safely, so let me connect you to a trained person who can help."
+        reply = "I could not verify that safely. Please contact a trained person directly; this demo has no live handoff service."
     reply = _ensure_reply_language(reply, body.language)   # match selected language
     return {
         "reply": reply,
@@ -465,6 +521,9 @@ def health():
         "voice_on": voice._whisper_ready(),
         "agents": list(agent_module.AGENTS.keys()),
         "single_agent_endpoint": "/agent/{name}",
+        "app_mode": _app_mode(),
+        "documents_enabled": _app_mode() == "local",
+        "auth_mode": "local-demo-otp" if _app_mode() == "local" else "sample-profiles",
     }
 
 
@@ -485,12 +544,14 @@ def chat(body: ChatIn):
     # and combine with the short-term rolling summary. Semantic recall is self-
     # gating (nothing relevant -> []), so it is safe to do every turn; the full
     # rolling summary is only injected when the user references the past.
-    recalled = rag.recall(body.user_id, body.text, k=3)
-    rolling = context.get("summary", "") if _should_use_saved_context(body.text) else ""
-    profile["context_summary"] = _merge_memory(rolling, recalled)
-    out = (_expense_log_reply(body.user_id, body.text)
-           or _document_lookup_reply(body.user_id, body.text)
-           or handle_chat(body.text, profile, body.language))
+    out = _blocked_reply(body.text, body.language)
+    if out is None:
+        recalled = rag.recall(body.user_id, body.text, k=3)
+        rolling = context.get("summary", "") if _should_use_saved_context(body.text) else ""
+        profile["context_summary"] = _merge_memory(rolling, recalled)
+        out = (_expense_log_reply(body.user_id, body.text)
+               or _document_lookup_reply(body.user_id, body.text)
+               or handle_chat(body.text, profile, body.language))
     # enforce the selected language on EVERY reply (chat, voice, expense, doc, scam)
     out["reply"] = _ensure_reply_language(out.get("reply", ""), body.language)
     out["language"] = body.language
@@ -506,10 +567,10 @@ def chat(body: ChatIn):
         # MEMORY (write): keep the short-term rolling summary in SQLite (as
         # before) AND store a concise summary of THIS turn in the vector DB,
         # mapped to the user id, so future turns can recall it by meaning.
-        summary = _summarize_context(context.get("summary", ""), body.text,
+        safe_user = guardrails.sanitize_for_memory(body.text)
+        summary = _summarize_context(context.get("summary", ""), safe_user,
                                      out.get("reply", ""), out.get("agent"))
         db.save_user_context(body.user_id, summary, out.get("agent"), body.channel)
-        safe_user = guardrails.sanitize_for_memory(body.text)   # never store an injection
         rag.remember(body.user_id,
                      _turn_memory(safe_user, out.get("reply", ""), out.get("agent"), body.channel))
     except Exception:
@@ -562,18 +623,23 @@ def agent_direct(agent_name: str, body: AgentIn):
 def user_context(user_id: int):
     """Compact private memory saved for this user. This is used for future LLM
     context; it is not replayed into the visible chat on refresh."""
+    db.get_profile(user_id)
     return db.get_user_context(user_id)
 
 
 @app.get("/chat/history")
-def chat_history(user_id: int, limit: int = 20):
+def chat_history(user_id: int, limit: int = Query(default=20, ge=1, le=200)):
     """The chat + Critic audit trail for one person (most recent first)."""
+    db.get_profile(user_id)
     return db.get_chat_audit(user_id, limit)
 
 
 @app.post("/auth/start")
 def auth_start(body: AuthStartIn):
     """Start local dev OTP signup. The OTP is intentionally returned for demos."""
+    disabled = _local_only()
+    if disabled is not None:
+        return disabled
     identifier = body.identifier.strip()
     if not identifier:
         return JSONResponse({"error": "Enter an email or phone number."}, status_code=400)
@@ -596,6 +662,9 @@ def auth_logout():
 
 @app.post("/auth/verify")
 def auth_verify(body: AuthVerifyIn):
+    disabled = _local_only()
+    if disabled is not None:
+        return disabled
     if not db.verify_otp(body.identifier, body.otp):
         return JSONResponse({"error": "Invalid or expired OTP"}, status_code=401)
     user = db.ensure_user_for_identity(body.identifier, body.name or None, body.provider)
@@ -623,8 +692,11 @@ def emi(body: EmiIn):
 
 
 @app.get("/risk/stress")
-def risk(user_id: int = 1, loan_emi_paise: int = 0,
-         income_paise: int = -1, expense_paise: int = -1, buffer_paise: int = -1):
+def risk(user_id: int = 1,
+         loan_emi_paise: int = Query(default=0, ge=0, le=900_000_000_000_000),
+         income_paise: int = Query(default=-1, ge=-1, le=900_000_000_000_000),
+         expense_paise: int = Query(default=-1, ge=-1, le=900_000_000_000_000),
+         buffer_paise: int = Query(default=-1, ge=-1, le=900_000_000_000_000)):
     """Monte Carlo stress test for the chosen person. income/expense/buffer
     default to the person's SAVED profile, but the frontend may pass overrides
     so the user can explore 'what if' scenarios. Overrides apply to THIS run
@@ -644,7 +716,8 @@ def risk(user_id: int = 1, loan_emi_paise: int = 0,
 
 
 @app.get("/rag/search")
-def rag_search(q: str, k: int = 3):
+def rag_search(q: str = Query(min_length=1, max_length=4000),
+               k: int = Query(default=3, ge=1, le=10)):
     """Vector RAG: return the verified facts closest in meaning to the query."""
     return {"query": q, "matches": rag.search(q, k)}
 
@@ -652,17 +725,32 @@ def rag_search(q: str, k: int = 3):
 @app.post("/documents/upload")
 async def upload_document(user_id: int = Form(...), doc_type: str = Form(...),
                           file: UploadFile = File(...)):
+    disabled = _local_only()
+    if disabled is not None:
+        return disabled
+    db.get_profile(user_id)
     kind = doc_type.lower().strip()
     if kind not in ALLOWED_DOC_TYPES:
         return JSONResponse({"error": "Unsupported document type"}, status_code=400)
     if file.content_type not in ALLOWED_CONTENT_TYPES:
         return JSONResponse({"error": "Upload PDF, PNG, or JPG files only"}, status_code=400)
-    safe_name = os.path.basename(file.filename or f"{kind}.bin")
+    safe_name = os.path.basename((file.filename or f"{kind}.bin").replace("\\", "/"))
+    safe_name = re.sub(r"[\x00-\x1f\x7f]", "", safe_name)[:180] or f"{kind}.bin"
     user_dir = UPLOAD_DIR / str(user_id)
     user_dir.mkdir(parents=True, exist_ok=True)
-    stored = user_dir / f"{kind}_{safe_name}"
-    with open(stored, "wb") as f:
-      f.write(await file.read())
+    stored = user_dir / f"{kind}_{uuid4().hex}_{safe_name}"
+    total = 0
+    with open(stored, "wb") as target:
+        while chunk := await file.read(64 * 1024):
+            total += len(chunk)
+            if total > MAX_UPLOAD_BYTES:
+                target.close()
+                stored.unlink(missing_ok=True)
+                return JSONResponse({"error": "Document must be 10 MB or smaller"}, status_code=413)
+            target.write(chunk)
+    if not total:
+        stored.unlink(missing_ok=True)
+        return JSONResponse({"error": "The uploaded file is empty"}, status_code=400)
     text = _extract_document_text(str(stored), file.content_type)
     fields = _extract_document_fields(kind, text)
     saved = db.save_document(user_id, kind, safe_name, str(stored), file.content_type,
@@ -676,11 +764,19 @@ async def upload_document(user_id: int = Form(...), doc_type: str = Form(...),
 
 @app.get("/documents")
 def documents(user_id: int):
+    disabled = _local_only()
+    if disabled is not None:
+        return disabled
+    db.get_profile(user_id)
     return db.get_documents(user_id)
 
 
 @app.delete("/documents/{doc_id}")
 def delete_document(doc_id: int, user_id: int):
+    disabled = _local_only()
+    if disabled is not None:
+        return disabled
+    db.get_profile(user_id)
     removed = db.remove_document(user_id, doc_id)
     if not removed:
         return JSONResponse({"error": "Document not found for this user"}, status_code=404)
@@ -695,7 +791,11 @@ def delete_document(doc_id: int, user_id: int):
 async def voice_transcribe(audio: UploadFile = File(...), language: str = Form("auto")):
     """Local speech-to-text. Receives a short audio clip, transcribes it on this
     machine (no cloud), and returns the text. Degrades gracefully on any error."""
-    data = await audio.read()
+    data = await audio.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        return JSONResponse({"error": "Audio must be 10 MB or smaller"}, status_code=413)
+    if not data:
+        return JSONResponse({"error": "The audio recording is empty"}, status_code=400)
     suffix = os.path.splitext(audio.filename or "clip.webm")[1] or ".webm"
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
         tmp.write(data)
@@ -729,6 +829,7 @@ def voice_speak(body: SpeakIn):
 @app.get("/assets")
 def assets(user_id: int = 1):
     """Asset agent: projected values + one insight."""
+    db.get_profile(user_id)
     return asset_insight(db.get_assets(user_id))
 
 
@@ -754,6 +855,8 @@ def admin_view(view_name: str, user_id: int | None = None):
     """Fetch any whitelisted analytics view (optionally filtered by user_id).
     Views: v_financial_health, v_spending_breakdown, v_asset_summary,
     v_scam_alerts, v_chat_audit, v_admin_fraud_trends, v_admin_critic_stats."""
+    if user_id is not None:
+        db.get_profile(user_id)
     try:
         return {"view": view_name, "rows": db.query_view(view_name, user_id)}
     except ValueError as e:
@@ -778,6 +881,8 @@ def schemes(user_id: int = 1):
 @app.post("/scam/check")
 def scam(body: ScamIn):
     """Threat Shield agent: score a message and warn in the chosen language."""
+    db.get_profile(body.user_id)
+    body.language = _norm_lang(body.language)
     out = scam_check(body.sms_text, body.language)
     try:
         db.log_scam_check(body.user_id, body.sms_text, out, body.language)  # feed the alerts panel
@@ -787,8 +892,9 @@ def scam(body: ScamIn):
 
 
 @app.get("/scam/alerts")
-def scam_alerts(user_id: int, limit: int = 20):
+def scam_alerts(user_id: int, limit: int = Query(default=20, ge=1, le=200)):
     """The 'Scam alerts' feed for one person (most recent first)."""
+    db.get_profile(user_id)
     return db.get_scam_checks(user_id, limit)
 
 
@@ -807,6 +913,7 @@ def money(user_id: int = 1):
 @app.get("/gullak")
 def gullak_get(user_id: int = 1):
     """Read the savings jar."""
+    db.get_profile(user_id)
     return db.get_gullak(user_id)
 
 

@@ -1,15 +1,16 @@
 # ===========================================================================
-# ArthSaathi · voice_setup_check.py
+# ArthSaathi · voice-check.py
 #   Run this ONCE to set up + verify offline voice. It:
 #     1) checks the packages are installed
 #     2) downloads the two Piper voices (if missing)
 #     3) tests text-to-speech (Piper)
 #     4) downloads + tests speech-to-text (faster-whisper)
 #     5) tests the browser webm decode path
-#   Run:   python voice_setup_check.py
+#   Run:   python voice-check.py
 #   If every line says [OK], voice will work in the app.
 # ===========================================================================
 import os, sys, time, wave, tempfile
+import config  # load backend/.env before reading model configuration
 
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 
@@ -66,7 +67,6 @@ from piper import PiperVoice
 tmp = tempfile.mkdtemp(prefix="arth_check_")
 hi_wav = os.path.join(tmp, "hi.wav"); en_wav = os.path.join(tmp, "en.wav")
 try:
-    PiperVoice.load(os.path.join(VOICES_DIR, HI + ".onnx"))
     v = PiperVoice.load(os.path.join(VOICES_DIR, HI + ".onnx"))
     with wave.open(hi_wav, "wb") as w: v.synthesize_wav("नमस्ते, यह एक जांच है।", w)
     ok("Hindi TTS")

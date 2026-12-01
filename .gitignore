@@ -1,27 +1,39 @@
-# ---- Python (backend) ----
-__pycache__/
-*.pyc
+# Local configuration and personal/generated data
 .env
-arthsaathi.db
-backend/arthsaathi.db
+.env.*
+!.env.example
+*.db
+*.db-*
+data/
+backend/uploads/*
+!backend/uploads/.gitkeep
+chroma_db/
+backend/chroma_db/
+
+# Python
+__pycache__/
+*.py[cod]
 .venv/
 venv/
+.pytest_cache/
+.coverage
 
-# ---- Node / Vite (frontend) ----
+# Frontend
 node_modules/
 dist/
 .vite/
 *.local
 
-# ---- RAG vector index (rebuild with: python backend/ingest.py) ----
-chroma_db/
-backend/chroma_db/
-
-# ---- Voice model cache (downloaded on first run, do not commit) ----
+# Optional model weights: included in the handover ZIP, excluded from Git
 models/
 *.gguf
+*.onnx
+*.onnx.json
 
-# ---- OS / editor ----
+# Editor, OS, logs, and archives
 .DS_Store
+__MACOSX/
 .idea/
 .vscode/
+*.log
+*.zip

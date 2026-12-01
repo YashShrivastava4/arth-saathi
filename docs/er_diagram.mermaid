@@ -1,61 +1,106 @@
+%% Logical runtime relationships; not all are enforced foreign-key constraints.
+%% db.py is the executable schema source. Money is stored as integer paise.
 erDiagram
-    personas ||--o{ assets          : "owns"
-    personas ||--o{ transactions    : "spends"
-    personas ||--o{ gullak          : "saves into"
-    personas ||--o{ scam_checks     : "is warned by"
-    personas ||--o{ chat_messages   : "talks to advisor"
+    personas ||--o{ assets : records
+    personas ||--o{ transactions : records
+    personas ||--o{ gullak : records
+    personas ||--o{ scam_checks : records
+    personas ||--o{ chat_messages : records
+    personas ||--o{ auth_identities : links
+    personas ||--o| user_contexts : summarizes
+    personas ||--o{ user_documents : catalogs
+    auth_identities }o--o{ auth_otps : "identifier association"
 
     personas {
-        INTEGER user_id PK
-        TEXT    name
-        TEXT    persona
-        TEXT    income_pattern
-        INTEGER monthly_income_paise
-        INTEGER monthly_expense_paise
-        INTEGER buffer_paise
-        INTEGER dependents
-        INTEGER land_acres
-        TEXT    category
-        INTEGER is_taxpayer
-        INTEGER is_disabled
-        TEXT    language
+        int user_id PK
+        text name
+        text persona
+        text income_pattern
+        int monthly_income_paise
+        int monthly_expense_paise
+        int buffer_paise
+        int dependents
+        int land_acres
+        text category
+        int is_taxpayer
+        int is_disabled
+        text language
     }
     assets {
-        INTEGER user_id FK
-        TEXT    name
-        TEXT    category
-        INTEGER value_paise
-        INTEGER trend_bps
+        int user_id
+        text name
+        text category
+        int value_paise
+        int trend_bps
     }
     transactions {
-        INTEGER id PK
-        INTEGER user_id FK
-        TEXT    category
-        INTEGER amount_paise
+        int id PK
+        int user_id
+        text category
+        int amount_paise
     }
     gullak {
-        INTEGER id PK
-        INTEGER user_id FK
-        INTEGER amount_paise
-        TEXT    note
+        int id PK
+        int user_id
+        int amount_paise
+        text note
     }
     scam_checks {
-        INTEGER id PK
-        INTEGER user_id FK
-        TEXT    sms_text
-        INTEGER risk_score
-        TEXT    verdict
-        TEXT    status
-        TEXT    created_at
+        int id PK
+        int user_id
+        text sms_text
+        int risk_score
+        text verdict
+        text language
+        text status
+        text created_at
     }
     chat_messages {
-        INTEGER id PK
-        INTEGER user_id FK
-        TEXT    role
-        TEXT    text
-        TEXT    agent
-        TEXT    tool_calls
-        TEXT    critic_status
-        TEXT    critic_reason
-        TEXT    created_at
+        int id PK
+        int user_id
+        text role
+        text text
+        text agent
+        text tool_calls
+        text citations
+        text critic_status
+        text critic_reason
+        text language
+        text channel
+        text created_at
+    }
+    auth_identities {
+        int id PK
+        int user_id
+        text provider
+        text identifier UK
+        int verified
+        text created_at
+    }
+    auth_otps {
+        int id PK
+        text identifier
+        text otp
+        int expires_at
+        int consumed
+        text created_at
+    }
+    user_contexts {
+        int user_id PK
+        text summary
+        text last_agent
+        text last_channel
+        text updated_at
+    }
+    user_documents {
+        int id PK
+        int user_id
+        text doc_type
+        text filename
+        text stored_path
+        text content_type
+        text status
+        text extracted_text
+        text extracted_fields
+        text created_at
     }

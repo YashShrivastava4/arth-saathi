@@ -1,16 +1,18 @@
-PUT YOUR SOURCE PDFs HERE.
+ArthSaathi sample retrieval documents
+Project owner: Yash Shrivastava
 
-This folder holds the documents the RAG searches over. Two small sample PDFs
-(SEBI_investor_basics.pdf, NCFE_money_management.pdf) are included so you can
-test immediately. Replace them with the real SEBI / NCFE investor-education
-PDFs for the demo.
+The two small included PDFs are sample educational material for exercising the
+retrieval pipeline. Their SEBI/NCFE-style filenames are source labels, not proof
+that they are official publications. Review and replace them with properly
+attributed documents before using real regulatory or financial content.
 
-Use TEXT-BASED PDFs (ones where you can select the text). Scanned/image-only
-PDFs would need OCR, which this pipeline does not do.
+The optional indexer reads selectable PDF text, TXT, and Markdown recursively.
+It skips README files and does not OCR image-only PDFs.
 
-After adding or changing PDFs, rebuild the index once:
+From the repository root, with optional retrieval dependencies installed and the
+configured embedding server running:
 
-    python ingest.py
+    python backend/rag.py build
 
-That reads every PDF here, splits it into chunks, embeds them with a local
-model, and writes the searchable index into  ../chroma_db/ .
+See RUNBOOK_GGUF.md and docs/KNOWLEDGE_BASE.md for setup and limitations.
+Do not place uploaded personal documents in this source corpus.

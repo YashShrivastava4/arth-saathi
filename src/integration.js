@@ -22,6 +22,8 @@
 // else, set window.ARTHSAATHI_API before the app loads.
 const API = (typeof window !== "undefined" && window.ARTHSAATHI_API) || "/api";
 const AUTH_KEY = "arthAuthUser";
+let demoMode = false;
+let serverVoice = false;
 
 // Which person we are showing. The prototype's demo user is the farmer "Kisan",
 // who is persona #3 in the database. Change window.ARTHSAATHI_USER to switch.
@@ -78,7 +80,7 @@ async function deleteJSON(path) {
 async function responseError(response, fallback) {
   try {
     const data = await response.json();
-    return data.error || data.message || fallback;
+    return data.error || data.message || (typeof data.detail === "string" ? data.detail : fallback);
   } catch (e) {
     return fallback;
   }
@@ -87,9 +89,7 @@ async function responseError(response, fallback) {
 async function postForm(path, formData) {
   const r = await fetch(API + path, { method: "POST", body: formData });
   if (!r.ok) {
-    let msg = "POST " + path + " -> " + r.status;
-    try { msg = (await r.json()).error || msg; } catch (e) {}
-    throw new Error(msg);
+    throw new Error(await responseError(r, "POST " + path + " -> " + r.status));
   }
   return r.json();
 }
@@ -131,38 +131,29 @@ async function loadInitialData() {
 // 2) LOAN EMI: compute the real EMI in Python (Critic-verified number)
 // ===========================================================================
 async function newAnswerLoan() {
-  const convo = document.getElementById("convo");
-  const typing = window.addTurn("saathi",
-    '<span class="typing"><i></i><i></i><i></i></span> <span style="color:var(--muted);font-size:13px">checking the calculator and RBI rules…</span>');
-
-  let emiStr = "₹4,442";          // a safe fallback if the backend is unreachable
+  const typing = window.addTurn("saathi", '<span class="typing"><i></i><i></i><i></i></span> Calculating the sample loan…');
   try {
-    // ₹50,000 at 14% per year for 12 months -> matches the "14%" assumption shown below
-    const e = await postJSON("/compute/emi", { principal_paise: 5000000, annual_rate_bps: 1400, months: 12 });
-    emiStr = fmtRupees(e.emi_paise);
-    window.__loanEmiPaise = e.emi_paise;   // remember it for the "with this loan" risk toggle
-  } catch (err) { /* keep fallback */ }
-
-  typing.remove();
-  const spoken = "Yes, you can likely manage this loan, but it is tight. Your monthly payment " +
-    "would be about " + emiStr.replace("₹", "") + " rupees for twelve months. That is about " +
-    "thirty percent of your income.";
-
-  const t = window.addTurn("saathi",
-    'Yes, you can likely manage this loan — but it is tight. Here is the real number, checked properly:' +
-    '<div class="trust">' +
-      '<div class="trust-head"><span class="badge ok"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 13l4 4L19 7"/></svg> Verified by Critic</span><span class="lbl">number computed in Python · not guessed</span></div>' +
-      '<div class="compute"><div class="figure num">' + emiStr + '<small>/month</small></div><div style="color:var(--muted);font-size:13.5px;align-self:center">for 12 months · your EMI</div></div>' +
-      '<div class="assum"><details><summary>How I got this ▾</summary><ul><li>Loan amount: ₹50,000</li><li>Interest: 14% per year (informal lender rate)</li><li>Time: 12 months</li><li>Computed with exact paise arithmetic, then read back to you</li></ul></details></div>' +
-      '<div class="cites"><span class="cite"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2h9l3 3v17H6z"/><path d="M9 8h6M9 12h6"/></svg> Source: RBI fair-practice guidance</span></div>' +
-    '</div>' +
-    '<div class="warnbox"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></div><div>This EMI is about <b>30% of your monthly income</b>. That is risky if a month goes badly. Let me check whether you could survive a bad season with this loan.</div></div>' +
-    '<div class="row"><button class="btn btn-primary" onclick="goTo(\'risk\');setTimeout(runStress,400)">Run my safety check →</button>' +
-    '<button class="speaker"><span class="eq"><i></i><i></i><i></i><i></i></span> Read aloud</button></div>');
-
-  // wire the "Read aloud" button to the real (possibly updated) number
-  const speaker = t.querySelector(".speaker");
-  if (speaker) speaker.onclick = function () { window.say(spoken, this); };
+    const [loan, plan] = await Promise.all([
+      postJSON("/compute/emi", { principal_paise: 5000000, annual_rate_bps: 1400, months: 12 }),
+      getJSON("/money/plan?user_id=" + getUser()),
+    ]);
+    window.__loanEmiPaise = loan.emi_paise;
+    const emi = fmtRupees(loan.emi_paise);
+    const share = plan.income_paise > 0 ? (loan.emi_paise / plan.income_paise * 100).toFixed(1) : null;
+    const text = "Example: a ₹50,000 loan at 14% annually for 12 months has an EMI of " + emi +
+      ". Total interest is " + fmtRupees(loan.total_interest_paise) + ". " +
+      (share ? "That is " + share + "% of this profile’s monthly income. " : "This profile has no recorded monthly income. ") +
+      "Affordability also depends on expenses and uncertain income. Try the Safety Net simulation.";
+    typing.remove();
+    const turn = window.addTurn("saathi", esc(text) +
+      '<div class="trust"><div class="trust-head"><span class="badge ok">Calculated by the backend</span><span class="lbl">sample terms · no lender offer</span></div></div>' +
+      '<div class="row"><button class="btn btn-primary" onclick="goTo(\'risk\')">Run my safety check →</button>' +
+      '<button class="speaker">Read aloud</button></div>');
+    turn.querySelector(".speaker").onclick = function () { window.say(text, this); };
+  } catch (error) {
+    typing.remove();
+    window.addTurn("saathi", "The loan calculation is unavailable. Please try again when the backend is reachable.");
+  }
 }
 
 // ===========================================================================
@@ -177,7 +168,10 @@ async function newRunStress() {
     try {
       const e = await postJSON("/compute/emi", { principal_paise: 5000000, annual_rate_bps: 1400, months: 12 });
       window.__loanEmiPaise = e.emi_paise;
-    } catch (err) { /* ignore */ }
+    } catch (err) {
+      if (window.showChatStatus) window.showChatStatus("Loan calculation unavailable. Please try again.");
+      return;
+    }
   }
   const loanEmi = window.loanOn ? (window.__loanEmiPaise || 0) : 0;
 
@@ -186,8 +180,11 @@ async function newRunStress() {
   const simParam = (id) => {
     const el = document.getElementById(id);
     if (!el) return null;
-    const rupees = parseFloat(String(el.value).replace(/[^0-9.]/g, ""));
-    if (!isFinite(rupees) || rupees < 0) return null;
+    const value = String(el.value).trim().replace(/,/g, "");
+    if (!value) return null;
+    if (!/^\d+(\.\d{1,2})?$/.test(value)) throw new Error("Enter non-negative rupee amounts with at most two decimals");
+    const rupees = Number(value);
+    if (!Number.isFinite(rupees)) throw new Error("Enter a valid rupee amount");
     return Math.round(rupees * 100);
   };
 
@@ -198,18 +195,21 @@ async function newRunStress() {
     const buf = simParam("simBuffer"); if (buf !== null) url += "&buffer_paise=" + buf;
     window.__risk = await getJSON(url);
   } catch (err) {
-    window.__risk = null;   // newDrawRisk will fall back to the prototype's numbers
+    window.__risk = null;
+    document.getElementById("riskOut").style.display = "none";
+    document.getElementById("riskEmpty").style.display = "block";
+    if (window.showChatStatus) window.showChatStatus("Simulation unavailable. " + err.message);
   }
   newDrawRisk();
 }
 
 function newDrawRisk() {
   const r = window.__risk;
-  // fall back to the prototype's static numbers if the backend did not answer
-  const months = r ? r.months_survivable : (window.loanOn ? 1.3 : 2.0);
-  const ruin = r ? Math.round(r.p_ruin * 100) : (window.loanOn ? 31 : 18);
+  if (!r) return;
+  const months = r.months_survivable;
+  const ruin = Math.round(r.p_ruin * 100);
   const safe = 100 - ruin;
-  const bars = r ? r.hist5 : (window.loanOn ? [31, 26, 20, 13, 10] : [18, 22, 24, 18, 18]);
+  const bars = r.hist5;
 
   const frac = Math.min(months / 12, 1);   // 12-month horizon fills the whole gauge
   const arc = document.getElementById("gaugeArc");
@@ -232,6 +232,13 @@ function newDrawRisk() {
     setTimeout(function () { b.style.height = h + "%"; }, 60 + i * 70);
   });
 
+  const readButton = document.querySelector("#risk .legend .speaker");
+  if (readButton) readButton.onclick = function () {
+    window.say("In this sample simulation, the median survival is " + months + " months over a twelve month horizon. " + ruin + "% of simulated paths run out of money.", this);
+  };
+  const recommendationNote = document.querySelector("#risk .action .note");
+  if (recommendationNote) recommendationNote.textContent = "Compares a larger buffer and lower spending using the same simulated scenarios. Estimates depend on the model assumptions.";
+
   // "the one thing that helps most" — render the backend's REAL recommendation
   const rec = r && r.recommendation;
   const adviceEl = document.getElementById("riskAdvice");
@@ -239,7 +246,7 @@ function newDrawRisk() {
     if (rec && rec.has_action) {
       const mb = rec.months_before, ma = rec.months_after;
       adviceEl.innerHTML =
-        "<b>" + rec.label + "</b> and you go from surviving <b>" +
+        "<b>" + esc(rec.label) + "</b> and you go from surviving <b>" +
         mb + (mb === 1 ? " month" : " months") + "</b> to <b>" +
         ma + (ma === 1 ? " month" : " months") + "</b>. Your chance of running out drops from " +
         rec.ruin_before + "% to " + rec.ruin_after + "%.";
@@ -262,11 +269,10 @@ function newToggleLoan() {
 // ===========================================================================
 async function newAddToGullak(amount) {
   try {
-    const res = await postJSON("/gullak", { user_id: getUser(), amount_paise: amount * 100, note: "manual add" });
+    const res = await postJSON("/gullak", { user_id: getUser(), amount_paise: Math.round(amount * 100), note: "manual add" });
     renderGullak(Math.round(res.balance_paise / 100), amount);
   } catch (err) {
-    // offline fallback: just update the screen so the demo still moves
-    renderGullak(Math.min((window.gullakAmount || 0) + amount, GULLAK_GOAL), amount);
+    if (window.showChatStatus) window.showChatStatus("Savings were not saved. " + err.message);
   }
 }
 
@@ -284,21 +290,21 @@ async function newCheckScam() {
   try {
     res = await postJSON("/scam/check", { user_id: getUser(), sms_text: text, language: getLang() });
   } catch (err) {
-    box.classList.add("show");
-    box.scrollIntoView({ behavior: "smooth", block: "center" });
+    box.classList.remove("show");
+    if (window.showChatStatus) window.showChatStatus("Scam check unavailable. " + err.message);
     return;
   }
 
   const isBad = res.verdict !== "safe";
   box.className = "verdict " + (isBad ? "bad" : "ok") + " show";
-  const scoreFrac = (res.risk_score / 100).toFixed(2);
+  const signalScore = res.risk_score;
   const badge = isBad
-    ? '<span class="badge refuse">⚠ ' + (res.verdict === "scam" ? "High risk — this is a scam" : "Be careful — looks suspicious") + '</span>'
-    : '<span class="badge ok">✓ Looks safe</span>';
+    ? '<span class="badge refuse">⚠ ' + (res.verdict === "scam" ? "High risk — strong warning signals" : "Be careful — looks suspicious") + '</span>'
+    : '<span class="badge ok">No strong warning signals</span>';
 
   box.innerHTML =
     '<div style="display:flex;align-items:center;gap:10px">' + badge +
-      '<span class="note" style="margin-left:auto">risk score ' + scoreFrac + '</span></div>' +
+      '<span class="note" style="margin-left:auto">signal score ' + signalScore + "/100" + '</span></div>' +
     '<p style="margin:11px 0 4px;font-weight:600">' +
       (isBad ? "Do not click the link. Do not share any code." : "Even so, never share your OTP or PIN.") + '</p>' +
     '<p style="margin:0;color:var(--muted);font-size:14px">' + esc(res.warning_message) + '</p>';
@@ -320,13 +326,13 @@ function renderSaathiAnswer(result) {
           lead: "मैं यहाँ संख्या नहीं दूंगा, क्योंकि मैं इसे सुरक्षित रूप से सत्यापित नहीं कर पाया — और मैं आपके पैसों के बारे में अनुमान नहीं लगाता।",
           title: "Critic ने रोका",
           label: "एक संख्या आई थी जो किसी गणना से नहीं निकली",
-          handoff: "व्यक्ति को भेजा गया",
+          handoff: "व्यक्ति से सलाह लें",
         }
       : {
           lead: "I will not give you a number here, because I could not verify it — and I never guess about your money.",
           title: "Refused by Critic",
           label: "a number appeared that no calculation produced",
-          handoff: "Sent to a person",
+          handoff: "Seek human advice",
         };
     inner =
       esc(refused.lead) +
@@ -336,7 +342,7 @@ function renderSaathiAnswer(result) {
       '</div>' +
       '<div class="row"><span class="badge human">' + esc(refused.handoff) + '</span></div>';
   } else if (result.status === "escalated") {
-    inner = esc(result.reply) + '<div class="row"><span class="badge human">Sent to a person</span></div>';
+    inner = esc(result.reply) + '<div class="row"><span class="badge human">Human support recommended</span></div>';
   } else {
     // delivered: show the answer, a Critic badge if a number was computed, and sources
     let extras = "";
@@ -423,12 +429,44 @@ async function newCriticDemo() {
 // 7) VOICE: record the mic and transcribe with the LOCAL backend model
 // ===========================================================================
 let mediaRecorder = null, chunks = [], recording = false;
+let browserRecognition = null;
+let recordingTimer = null;
+
+function browserListen(onText, ui) {
+  if (browserRecognition) { browserRecognition.stop(); return; }
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition) { ui.fail("Speech input is unavailable in this browser — please type"); return; }
+  const recognition = new Recognition();
+  browserRecognition = recognition;
+  recognition.lang = getLang() === "hi" ? "hi-IN" : "en-IN";
+  recognition.interimResults = false;
+  recognition.continuous = false;
+  let handled = false;
+  recognition.onresult = event => {
+    const text = event.results[0]?.[0]?.transcript?.trim();
+    handled = true;
+    ui.done();
+    if (text) onText(text, "voice", getLang());
+    else ui.fail("Did not catch that — please try again");
+  };
+  recognition.onerror = event => {
+    handled = true;
+    ui.fail(event.error === "not-allowed" ? "Please allow microphone access" : "Speech input unavailable — please type");
+  };
+  recognition.onend = () => {
+    browserRecognition = null;
+    if (!handled) ui.done();
+  };
+  try { recognition.start(); ui.listening(); }
+  catch (error) { browserRecognition = null; ui.fail("Speech input unavailable — please type"); }
+}
 
 // Voice input: record a short clip and POST it to the self-hosted faster-whisper
 // STT on the backend (the same backend the read-aloud already uses). The language
 // is pinned from getLang() -> hi/en, so Hindi transcribes in Devanagari and never
 // drifts to Urdu. Tap to start, tap again to stop.
 async function toggleRecording(onText, ui) {
+  if (!serverVoice) { browserListen(onText, ui); return; }
   if (recording) { stopRecording(); return; }
   if (!navigator.mediaDevices || !window.MediaRecorder) { ui.fail("Voice needs a modern browser"); return; }
   let stream;
@@ -436,13 +474,15 @@ async function toggleRecording(onText, ui) {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   } catch (err) { ui.fail("Please allow microphone access"); return; }
 
-  mediaRecorder = new MediaRecorder(stream);
+  try { mediaRecorder = new MediaRecorder(stream); }
+  catch (error) { stream.getTracks().forEach(t => t.stop()); ui.fail("Audio recording is unavailable — please type"); return; }
   chunks = [];
   mediaRecorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
   mediaRecorder.onstop = async function () {
+    clearTimeout(recordingTimer);
     stream.getTracks().forEach(t => t.stop());
     ui.thinking();
-    const blob = new Blob(chunks, { type: "audio/webm" });
+    const blob = new Blob(chunks, { type: mediaRecorder.mimeType || "audio/webm" });
     const fd = new FormData();
     fd.append("audio", blob, "clip.webm");
     const voiceLang = getLang();
@@ -458,6 +498,7 @@ async function toggleRecording(onText, ui) {
   };
   mediaRecorder.start();
   recording = true;
+  recordingTimer = setTimeout(stopRecording, 30000);
   ui.listening();
 }
 
@@ -472,7 +513,7 @@ function newStartListen() {
   const ui = {
     listening: () => { mic.classList.add("listening"); cap.textContent = "Listening… tap to stop"; },
     thinking: () => { mic.classList.remove("listening"); cap.textContent = "Understanding…"; },
-    done: () => { cap.textContent = window.getCopy ? window.getCopy("tapSpeak") : "Tap to speak"; },
+    done: () => { mic.classList.remove("listening"); cap.textContent = window.getCopy ? window.getCopy("tapSpeak") : "Tap to speak"; },
     fail: (m) => { mic.classList.remove("listening"); cap.textContent = m; },
   };
   toggleRecording(sendUserText, ui);
@@ -576,9 +617,9 @@ function ensureAuthShell() {
   gate.className = "auth-gate";
   gate.innerHTML =
     '<div class="auth-card">' +
-      '<div class="auth-brand"><div class="logo">अ</div><div><b>ArthSaathi</b><span>Secure local sign in</span></div></div>' +
+      '<div class="auth-brand"><div class="logo">अ</div><div><b>ArthSaathi</b><span>Local demo sign in</span></div></div>' +
       '<h1>Sign in or create your account</h1>' +
-      '<p>Enter your email or phone number first. ArthSaathi sends an OTP there and creates a unique user id after verification.</p>' +
+      '<p>Enter your email or phone number first. This local demo displays an OTP on screen. It does not send email or SMS and does not provide account security.</p>' +
       '<label>Email or phone number</label>' +
       '<input id="authIdentifier" placeholder="name@example.com or +91 phone" autocomplete="username" />' +
       '<label>Your name <span>optional for new users</span></label>' +
@@ -634,6 +675,10 @@ function ensureAuthShell() {
 }
 
 function requireAuth() {
+  if (demoMode) {
+    document.getElementById("authGate")?.classList.remove("show");
+    return;
+  }
   ensureAuthShell();
   let signedIn = false;
   try { signedIn = !!JSON.parse(localStorage.getItem(AUTH_KEY) || "null"); } catch (e) {}
@@ -676,10 +721,25 @@ async function injectPersonaSwitcher() {
   logout.style.cssText = "margin-right:10px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--teal-050);color:var(--teal-700);font-size:13px;font-weight:700";
   logout.onclick = logoutUser;
   if (!sel.parentNode) who.parentNode.insertBefore(sel, who);
-  if (!logout.parentNode) who.parentNode.insertBefore(logout, who);
+  if (!demoMode && !logout.parentNode) who.parentNode.insertBefore(logout, who);
 }
 
 let readAloudAudio = null;
+
+function browserSpeak(text, btn, language) {
+  if (!("speechSynthesis" in window)) {
+    btn?.classList.remove("playing");
+    if (window.showChatStatus) window.showChatStatus("Read-aloud unavailable in this browser");
+    return;
+  }
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = language === "hi" ? "hi-IN" : "en-IN";
+  const voice = window.speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith(language));
+  if (voice) utterance.voice = voice;
+  utterance.onend = utterance.onerror = () => btn?.classList.remove("playing");
+  window.speechSynthesis.speak(utterance);
+}
 
 // Read-aloud: fetch spoken audio from the self-hosted, open-source TTS on the
 // backend (Piper) and play it. Falls back to a status note if it is unavailable.
@@ -692,6 +752,7 @@ async function newSay(text, btn, languageOverride = null) {
     document.querySelectorAll(".speaker").forEach(s => s.classList.remove("playing"));
     btn.classList.add("playing");
   }
+  if (!serverVoice) { browserSpeak(text, btn, languageOverride || getLang()); return; }
   try {
     const r = await fetch(API + "/voice/speak", {
       method: "POST",
@@ -712,8 +773,7 @@ async function newSay(text, btn, languageOverride = null) {
     };
     await readAloudAudio.play();
   } catch (e) {
-    if (btn) btn.classList.remove("playing");
-    if (window.showChatStatus) window.showChatStatus("Read-aloud is not ready");
+    browserSpeak(text, btn, languageOverride || getLang());
   }
 }
 
@@ -744,6 +804,13 @@ async function loadMoney() {
   seed("simIncome", plan.income_paise);
   seed("simExpense", plan.expense_paise);
   seed("simBuffer", plan.buffer_paise);
+  const moneySpeaker = document.querySelector("#money .card > div > .speaker");
+  if (moneySpeaker) {
+    moneySpeaker.setAttribute("aria-label", "Read monthly figures");
+    moneySpeaker.onclick = function () {
+      window.say("Monthly income is " + fmtRupees(plan.income_paise) + ", monthly expense is " + fmtRupees(plan.expense_paise) + ", and the recorded buffer is " + fmtRupees(plan.buffer_paise) + ".", this);
+    };
+  }
   const stats = document.querySelectorAll("#money .grid.g3 .card.stat");
   if (stats.length >= 3) {
     const set = (card, k, vHtml) => {
@@ -753,7 +820,7 @@ async function loadMoney() {
     set(stats[0], "Monthly income", fmtRupees(plan.income_paise));
     set(stats[1], "Monthly expense", fmtRupees(plan.expense_paise));
     const perDay = Math.max(0, Math.round((plan.income_paise - plan.expense_paise) / 100 / 30));
-    set(stats[2], "Safe to spend / day", "₹" + perDay.toLocaleString("en-IN") + "<small> after expenses</small>");
+    set(stats[2], "Monthly surplus / day", "₹" + perDay.toLocaleString("en-IN") + "<small> after expenses</small>");
   }
   const card = [...document.querySelectorAll("#money .card")].find(c => /Where your money went/.test(c.textContent));
   if (card && plan.allocations && plan.allocations.length) {
@@ -825,6 +892,7 @@ async function loadSchemes() {
 }
 
 function injectDocumentsTab() {
+  if (demoMode) return;
   if (document.getElementById("documents")) return;
   const moreNav = document.querySelectorAll(".side .nav")[1];
   if (moreNav && !document.querySelector('[data-screen="documents"]')) {
@@ -844,9 +912,9 @@ function injectDocumentsTab() {
   section.className = "screen";
   section.id = "documents";
   section.innerHTML =
-    '<div class="eyebrow">Verified paperwork</div>' +
+    '<div class="eyebrow">Local document workspace</div>' +
     '<h1 class="h1">Upload Documents</h1>' +
-    '<p class="sub">Keep identity, tax, land, and passport documents attached to your user id. Files stay local in this prototype.</p>' +
+    '<p class="sub">Local testing only. Files are saved on the backend computer without access control. Use sample documents.</p>' +
     '<div class="doc-actions"><button class="digilocker-btn" type="button">Connect DigiLocker</button><span>UI hook only · OAuth keys can be added later</span></div>' +
     '<div class="doc-grid">' +
       docUploadCard("aadhaar", "Aadhaar", "PDF, PNG, or JPG") +
@@ -860,7 +928,7 @@ function injectDocumentsTab() {
     input.addEventListener("change", () => uploadDocument(input));
   });
   section.querySelector(".digilocker-btn").onclick = () => {
-    if (window.showChatStatus) window.showChatStatus("DigiLocker connect is ready for OAuth credentials");
+    if (window.showChatStatus) window.showChatStatus("DigiLocker is a UI placeholder; no connection is configured");
   };
 }
 
@@ -893,6 +961,7 @@ async function uploadDocument(input) {
 }
 
 async function loadDocuments() {
+  if (demoMode) return;
   const list = document.getElementById("docList");
   if (!list) return;
   let docs = [];
@@ -926,14 +995,14 @@ async function loadScamFeed() {
   try { alerts = await getJSON("/scam/alerts?user_id=" + getUser()); } catch (e) { return; }
 
   // "Recently blocked for you" — rebuild the list from real checks
-  const card = [...document.querySelectorAll("#scam .card")].find(c => /Recently blocked/.test(c.textContent));
+  const card = [...document.querySelectorAll("#scam .card")].find(c => /Recent message checks/.test(c.textContent));
   if (card) {
-    card.querySelectorAll(".li").forEach(li => li.remove());      // keep the kicker, drop old rows
+    card.querySelectorAll(".li, .note").forEach(li => li.remove());      // keep the kicker, drop old rows
     const flagged = alerts.filter(a => a.verdict !== "safe");
     const rows = (flagged.length ? flagged : alerts).slice(0, 4).map(a => {
       const bad = a.verdict !== "safe";
       const icon = bad ? '<path d="M6 6l12 12M18 6L6 18"/>' : '<path d="M5 13l4 4L19 7"/>';
-      const title = bad ? (a.verdict === "scam" ? "Scam blocked" : "Suspicious message") : "Checked — looked safe";
+      const title = bad ? (a.verdict === "scam" ? "High-risk signals found" : "Suspicious message") : "No strong warning signals";
       return '<div class="li" style="padding:8px 0"><div class="ic-wrap ' + (bad ? "cross" : "tick") + '" style="width:32px;height:32px">' +
         '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">' + icon + "</svg></div>" +
         '<div><b style="font-size:13.5px">' + esc(title) + '</b><p style="margin:0">' + esc(a.sms_preview || "") + "</p></div></div>";
@@ -947,7 +1016,7 @@ async function loadScamFeed() {
   if (statusCard) {
     const blocked = alerts.filter(a => a.verdict !== "safe").length;
     const note = statusCard.querySelector(".note");
-    if (note) note.textContent = blocked + " threat" + (blocked === 1 ? "" : "s") + " flagged for you";
+    if (note) note.textContent = blocked + " threat" + (blocked === 1 ? "" : "s") + " flagged in recent checks";
   }
 }
 
@@ -977,7 +1046,7 @@ async function loadChatHistory() {
 // ===========================================================================
 // INSTALL: drop all of the above on top of the prototype
 // ===========================================================================
-export function installIntegration() {
+export async function installIntegration() {
   // Onboarding starts hidden and the prototype's on-load voice auto-play is
   // suppressed. The dialog + voice are shown only AFTER a successful sign-in
   // (see startOnboarding, called from the auth verify handler).
@@ -1066,6 +1135,7 @@ export function installIntegration() {
     const orig = window.completeLegacyVerification;
     window.completeLegacyVerification = async function () {
       if (orig) orig.apply(this, arguments);          // keep the demo unlock flow
+      if (!document.getElementById("legacyProfile")?.classList.contains("show")) return;
       try {
         const res = await fetch(`${API}/legacy/card?user_id=${getUser()}`);
         if (!res.ok) return;
@@ -1074,23 +1144,23 @@ export function installIntegration() {
         if (!panel) return;
         const rows = card.assets.map((a) => `
           <div class="legacy-fact" style="text-align:left">
-            <small>${a.name} \u00b7 ${a.value}</small>
-            <b style="font-size:12px;font-weight:600">${a.claim_route}</b>
-            <small>Documents: ${a.documents.join(", ")}</small>
+            <small>${esc(a.name)} \u00b7 ${esc(a.value)}</small>
+            <b style="font-size:12px;font-weight:600">${esc(a.claim_route)}</b>
+            <small>Documents: ${a.documents.map(esc).join(", ")}</small>
           </div>`).join("");
-        const steps = card.universal_steps.map((x) => `<li>${x}</li>`).join("");
+        const steps = card.universal_steps.map((x) => `<li>${esc(x)}</li>`).join("");
         panel.innerHTML = `
           <div class="profile-summary">
             <div class="profile-avatar">\ud83d\udccb</div>
-            <div><b>${card.title} \u00b7 ${card.for}</b>
+            <div><b>${esc(card.title)} \u00b7 ${esc(card.for)}</b>
               <p class="note" style="margin:2px 0 0">${card.asset_count} assets \u00b7 total ${card.total_value} \u00b7 every line from recorded facts, never guessed</p>
             </div>
-            <span class="private-pill">\u2713 Authorised</span>
+            <span class="private-pill">Sample view</span>
           </div>
           <div class="legacy-facts" style="grid-template-columns:1fr">${rows}</div>
           <div style="margin-top:10px"><b style="font-size:12px">First steps for the family</b>
             <ol class="note" style="margin:6px 0 0 16px">${steps}</ol></div>
-          <p class="note" style="margin-top:8px">${card.note}</p>
+          <p class="note" style="margin-top:8px">${esc(card.note)}</p>
           <button class="btn btn-primary btn-sm" style="margin-top:10px" onclick="window.print()">\ud83d\udda8 Print Parivar Patra</button>`;
       } catch (e) { console.warn("Parivar Patra not wired:", e); }
     };
@@ -1099,6 +1169,33 @@ export function installIntegration() {
   // expose a couple of helpers for quick manual testing in the console
   window.ArthSaathi = { sendUserText, loadInitialData, API, getUser, getLang, loadDocuments };
 
+  try {
+    const health = await getJSON("/health");
+    demoMode = health.app_mode === "demo";
+    serverVoice = !!health.voice_on;
+    const connection = document.getElementById("connText");
+    if (connection) connection.textContent = demoMode ? "Sample data demo" : "Local demo";
+  } catch (error) {
+    const connection = document.getElementById("connText");
+    if (connection) connection.textContent = "Backend unavailable";
+    if (window.showChatStatus) window.showChatStatus("Cannot reach the backend. See the setup guide.");
+    return;
+  }
+  if (demoMode) {
+    const banner = document.createElement("div");
+    banner.className = "demo-notice";
+    banner.setAttribute("role", "note");
+    banner.textContent = "Interview demo · sample profiles shared by visitors · changes may reset · use fictional information";
+    document.querySelector(".main")?.prepend(banner);
+    try {
+      const id = Number(localStorage.getItem(PERSONA_KEY));
+      if (![1, 2, 3, 4].includes(id)) {
+        localStorage.removeItem(PERSONA_KEY);
+        localStorage.removeItem(AUTH_KEY);
+      }
+    } catch (error) {}
+    window.ARTHSAATHI_USER = null;
+  }
   initUserFromStorage();                       // restore the chosen demo user first
   injectDocumentsTab();                        // add document upload workspace
   requireAuth();                               // local email/phone OTP sign-in

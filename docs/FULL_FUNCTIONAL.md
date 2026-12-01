@@ -1,133 +1,61 @@
-# ArthSaathi — FULL FUNCTIONAL MODE (the definitive setup)
+# Core and optional feature setup
 
-Follow this top to bottom once. After it, the persona switcher changes the WHOLE
-dashboard, chat is smart, RAG cites real sources, and voice works.
+Project owner: Yash Shrivastava.
 
-## What "full functional" now means
-- **Per-user dashboard** (just wired): the header identity, My Money (income,
-  expense, spending breakdown), My Things (assets + projection), Schemes
-  (real eligibility + reasons), Risk, Gullak and Scam all change when you pick a
-  different person in the new header dropdown.
-- **Smart chat**: routing understands intent and replies are phrased naturally
-  (needs the LLM).
-- **Cited answers**: the catch-all answers real questions from the SEBI/NCFE PDFs
-  (needs ChromaDB + the embedder).
-- **Voice**: speak in, transcribed on-device (needs whisper.cpp).
+The default setup runs the supported financial demo without an API key or a locally hosted AI model. “Functional” means the feature’s real implementation is available; a static simulation screen is not proof that a government submission, verification, or bank transfer took place.
 
----
+## Core installation
 
-## STEP 1 — Backend + frontend (the base, ~10 min)
+Follow [the development setup guide](SETUP.md). Install `backend/requirements.lock.txt`, run `npm ci`, and build the frontend. LangGraph is part of the base backend; deterministic routing and tool replies need no LLM.
 
-Terminal 1:
-```bash
-cd arthsaathi-react/backend
-python3 -m venv .venv && source .venv/bin/activate    # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env                                   # Windows: copy .env.example .env
-uvicorn main:app --reload
-```
-Terminal 2:
-```bash
-cd arthsaathi-react
-npm install
-npm run dev
-```
-Open http://localhost:5173. The database (6 tables, 4 people) is created
-automatically on first backend start. The header now has a **person dropdown** —
-switch between Priya / Rajesh / Kisan / Divya and the wired screens refetch.
+The base app includes structured EMI calculation, cash-flow simulation, savings records, asset projections, sample scheme rules, heuristic scam scoring, chat templates, SQL views, and the dashboard. Public `APP_MODE=demo` uses shared sample profiles and disables local signup and document endpoints. `APP_MODE=local` preserves local demo OTP and document experiments.
 
-> If the dropdown is missing, the backend is not reachable — check Terminal 1 and
-> that http://localhost:8000/docs opens.
+## Optional dependency groups
 
----
+Install only the group you need, after the core requirements:
 
-## STEP 2 — Download the local models on wifi (do BEFORE the day)
+| Capability | Command from project root | Additional requirements |
+| --- | --- | --- |
+| CrewAI phrasing | `python -m pip install -r backend/requirements-agents.txt` | A configured compatible chat model |
+| Semantic retrieval and memory | `python -m pip install -r backend/requirements-rag.txt` | Running embedding endpoint and built index |
+| Local speech models | `python -m pip install -r backend/requirements-voice.txt` | Whisper model cache, Piper ONNX/config files, adequate CPU/RAM |
+| MCP server | `python -m pip install -r backend/requirements-mcp.txt` | An explicitly connected MCP client |
+| OCR | `python -m pip install -r backend/requirements-ocr.txt` | Tesseract executable and language data |
 
-**A. Embedder (RAG) — llama.cpp + nomic GGUF, port 8080**
-- Get a prebuilt llama.cpp release; unzip.
-- Start (downloads ~95 MB the first time, then offline) and LEAVE IT OPEN:
-  ```
-  llama-server --embeddings -hf nomic-ai/nomic-embed-text-v1.5-GGUF:Q5_K_M --port 8080
-  ```
-- In `backend/.env`: `LLAMACPP_EMBED_URL=http://127.0.0.1:8080/v1/embeddings`
+Optional groups use bounded version ranges and have not been locked or fully exercised as a combined model stack. Use a separate environment for experiments if dependency resolution changes the base installation.
 
-**B. Voice — whisper.cpp + ggml model + ffmpeg**
-- Get prebuilt whisper.cpp (`whisper-cli`), `ggml-base.bin` (~142 MB), and ffmpeg.
-- In `backend/.env`: `WHISPER_CPP_BIN`, `WHISPER_CPP_MODEL`, `FFMPEG_BIN`.
+## Chat model
 
-(Full detail with paths: `RUNBOOK_GGUF.md`.)
+Copy `backend/.env.example` to `backend/.env` and fill the actual `LLM_BASE_URL`, `LLM_MODEL`, and optional key. The model endpoint must support `/chat/completions`. No provider-specific account is assumed. Provider usage may have its own cost; leave these empty for the free deterministic demo.
 
----
+The optional model can route unmatched questions, phrase drafts, translate some replies, and summarize context if enabled. It does not replace the EMI formula, simulation, or scheme/scam rule engines. The critic checks a limited set of rupee strings; it does not guarantee all factual or numerical correctness.
 
-## STEP 3 — Build the RAG index (once, after the embedder is up)
+## Retrieval
+
+Follow [the retrieval runbook](../RUNBOOK_GGUF.md). Review the sample corpus, run your embedder, then use `python backend/rag.py build`. Without that setup, semantic search and vector memory return empty results. SQLite summaries still exist independently.
+
+## Voice
+
+The standard hosted version can use browser speech APIs where the browser supports them. Browser support and Hindi voices vary, and browser-vendor speech recognition may use network processing.
+
+For local server speech, install the voice dependency group. The supplied ZIP retains the original ONNX files under `backend/voices`, but Git and Docker ignore model binaries. Select voice stems with `PIPER_EN_VOICE` and `PIPER_HI_VOICE`. Whisper weights download on first transcription unless already cached. Model availability and first-use download are separate from API health. The runtime uses faster-whisper and Piper, not Sarvam or Bhashini.
+
+The optional `backend/voice-check.py` can help inspect local setup. Review its model paths and dependencies before using it. Test a real recording and read-aloud response before an interview.
+
+## OCR and documents
+
+Use local mode and sample files. Text PDFs work through `pdfplumber`; scanned PDFs and images need Tesseract plus the OCR group. Upload and audio limits are 10 MiB. Field extraction is heuristic and does not verify identity or reliably reconcile a bank statement. The free public deployment disables this workspace.
+
+## MCP
+
+After installing its group:
 
 ```bash
-cd arthsaathi-react/backend
-# put your SEBI/NCFE PDFs in documents/ (two samples already there)
-python ingest.py        # prints: Embedder: local GGUF via llama.cpp ...
+python backend/mcp_server.py
 ```
-This writes `chroma_db/`. Now chat answers carry citations, and the catch-all
-("what is a SIP?") answers from the PDFs instead of a generic line.
 
----
+This starts a separate process for an MCP client. The normal web deployment does not automatically expose an authenticated MCP endpoint. The wrappers reuse the same calculations and rules as the app.
 
-## STEP 4 — Turn on the chat brain (fixes "random" chat)
+## Verification
 
-Point the chat LLM at a generic OpenAI-compatible endpoint in `backend/.env`:
-```
-# fully offline option: a local llama.cpp chat server
-LLM_BASE_URL=http://127.0.0.1:8081/v1
-LLM_MODEL=qwen2.5-3b-instruct
-# or the venue model:
-# LLM_BASE_URL=https://<endpoint>/v1
-# LLM_API_KEY=<key>
-# LLM_MODEL=<model-name>
-```
-Leave blank to stay deterministic (keyword routing + templates). With it set,
-routing understands free-form questions and replies are phrased warmly — the
-tools still compute every number and the Critic still refuses fakes.
-
-Restart `uvicorn` after editing `.env`.
-
----
-
-## STEP 5 — Verify full mode
-
-```bash
-cd arthsaathi-react/backend
-python _verify.py       # all 4 people: income, risk %, schemes, assets
-python llm_embed.py     # reachable: True   (llama.cpp embedder up)
-python rag.py           # semantic search over the PDFs
-python skills.py        # 7 skills + routing
-```
-In the browser:
-- Switch the header person → My Money / My Things / Schemes all change.
-- Ask a free-form question in chat → a real, phrased answer (LLM on) with a
-  citation (RAG on).
-- Tap the mic → your speech is transcribed (whisper set up).
-- Type a scam SMS → it appears in the Scam-alerts feed; ask the advisor → both
-  turns appear in the Audit trail.
-
----
-
-## What each piece unlocks (so you know what to keep running)
-| You want… | Start / set |
-|---|---|
-| Per-user dashboard, EMI, risk, gullak, scam | backend only (already works) |
-| Scam-alerts + Audit-trail panels filling live | backend only (auto-creates tables) |
-| Cited answers + smart catch-all | llama.cpp embedder (8080) + `python ingest.py` |
-| Natural chat + intent routing | `LLM_BASE_URL` / `LLM_MODEL` in `.env` |
-| Voice mic | whisper.cpp + model + ffmpeg in `.env` |
-
-Demo-day order: start the llama.cpp embedder window → `uvicorn main:app` →
-`npm run dev`. Confirm `python llm_embed.py` prints `reachable: True`.
-
----
-
-## Honest note on the prototype
-A few illustrative sections stay static by design because they are not per-user
-data: the Learn lessons, the Assets "local news / mandi" feed, the Legacy
-verification flow, and the Manager/Educator/Admin mode screens (those modes are
-not in the backend). Everything that represents a person's real money — money,
-assets, schemes, risk, gullak, scam, chat — is now backend-driven and switches
-per user.
+Use [the verification report](VERIFICATION.md) for what was actually checked. Run backend tests and `npm run build` after changing configuration. Heavy model inference, OCR quality, external providers, and browser microphone support require their own environment-specific checks.

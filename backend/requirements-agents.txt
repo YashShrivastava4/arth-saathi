@@ -1,0 +1,2 @@
+# Optional LLM phrasing specialists. Requires LLM_BASE_URL and LLM_MODEL.
+crewai>=1.0,<2

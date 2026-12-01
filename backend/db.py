@@ -1,14 +1,22 @@
 import os
 import json
-import random
 import sqlite3
+from pathlib import Path
+import secrets
+import config  # load optional backend/.env before resolving the data path
 
-DB_PATH = os.path.join(os.path.dirname(__file__), "arthsaathi.db")
+DB_PATH = os.getenv("DATABASE_PATH", os.path.join(os.path.dirname(__file__), "arthsaathi.db"))
+
+
+class UnknownUserError(ValueError):
+    """The requested profile does not exist."""
 
 
 def _conn():
-    c = sqlite3.connect(DB_PATH)
+    Path(DB_PATH).parent.mkdir(parents=True, exist_ok=True)
+    c = sqlite3.connect(DB_PATH, timeout=20)
     c.row_factory = sqlite3.Row            # makes each row behave like a dict
+    c.execute("PRAGMA busy_timeout=20000")
     return c
 
 PERSONAS = [
@@ -64,7 +72,7 @@ def init_db():
 
     # two history tables (so the Scam-alerts and Audit-trail panels can fill up
     # live). Kept loose on purpose (no strict CHECKs) so a write never fails the
-    # demo; the strict, Postgres-ready versions live in sql/schema.sql.
+    # demo; sql/schema.sql is a reference copy of the runtime SQLite tables.
     c.execute("""CREATE TABLE IF NOT EXISTS scam_checks(
         id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, sms_text TEXT,
         risk_score INTEGER, verdict TEXT, language TEXT, status TEXT,
@@ -112,6 +120,7 @@ def init_db():
 
     c.commit()
     c.close()
+    ensure_views()
 
 #Identifies a user by their identifier (email{part before @} or phone{last 4 digits}) and returns a default name if none is provided.
 def _default_name(identifier):
@@ -123,6 +132,7 @@ def _default_name(identifier):
 def create_user(name, email=None, phone=None, provider="otp"):
     """Create a lightweight citizen profile and linked login identity."""
     c = _conn()
+    c.execute("BEGIN IMMEDIATE")
     next_id = (c.execute("SELECT COALESCE(MAX(user_id),0)+1 FROM personas").fetchone()[0])#Generate new user_id like 1,2 etc
     display = name or _default_name(email or phone or f"user{next_id}")
     c.execute("INSERT INTO personas VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -176,9 +186,11 @@ def find_user_by_identifier(identifier):
 
 def issue_otp(identifier, ttl_seconds=600):
     ident = identifier.lower().strip()
-    otp = f"{random.randint(100000, 999999)}"
+    otp = str(100000 + secrets.randbelow(900000))
     import time
     c = _conn()
+    # A new code supersedes earlier unconsumed codes for the same identity.
+    c.execute("UPDATE auth_otps SET consumed=1 WHERE identifier=?", (ident,))
     c.execute("INSERT INTO auth_otps(identifier, otp, expires_at) VALUES (?,?,?)",
               (ident, otp, int(time.time()) + ttl_seconds))
     c.commit()
@@ -227,7 +239,8 @@ def ensure_views():
         return False
     c = _conn()
     try:
-        c.executescript(open(path, encoding="utf-8").read())
+        with open(path, encoding="utf-8") as source:
+            c.executescript(source.read())
         c.commit()
         return True
     finally:
@@ -244,7 +257,6 @@ def query_view(view_name, user_id=None):
     }
     if view_name not in allowed:
         raise ValueError(f"unknown view: {view_name}")
-    ensure_views()
     c = _conn()
     try:
         c.row_factory = sqlite3.Row
@@ -263,12 +275,12 @@ def query_view(view_name, user_id=None):
 
 
 def get_profile(user_id):
-    """The full profile for one person (falls back to Priya if id is unknown)."""
+    """The full profile for one person; unknown IDs never select another user."""
     c = _conn()
     row = c.execute("SELECT * FROM personas WHERE user_id=?", (user_id,)).fetchone()
-    if row is None:
-        row = c.execute("SELECT * FROM personas WHERE user_id=1").fetchone()
     c.close()
+    if row is None:
+        raise UnknownUserError("User not found")
     return dict(row)
 
 #Reads user context from the database, including summary, last agent, last channel, and updated timestamp. Returns a default context if none exists.
@@ -323,6 +335,9 @@ def get_gullak(user_id):
 
 def add_gullak(user_id, amount_paise, note):
     """Add a new saving and return the new total (a real database write)."""
+    get_profile(user_id)
+    if not isinstance(amount_paise, int) or isinstance(amount_paise, bool) or amount_paise <= 0:
+        raise ValueError("Savings amount must be a positive integer number of paise")
     c = _conn()
     c.execute("INSERT INTO gullak(user_id, amount_paise, note) VALUES (?,?,?)", (user_id, amount_paise, note))
     c.commit()
@@ -335,6 +350,9 @@ def add_gullak(user_id, amount_paise, note):
 def add_transaction(user_id, category, amount_paise):
     """Log one spend into the transactions table (a real DB write). Returns the
     refreshed per-category allocations so the Money screen can update live."""
+    get_profile(user_id)
+    if not isinstance(amount_paise, int) or isinstance(amount_paise, bool) or amount_paise <= 0:
+        raise ValueError("Expense must be a positive integer number of paise")
     c = _conn()
     c.execute("INSERT INTO transactions(user_id, category, amount_paise) VALUES (?,?,?)",
               (user_id, category, amount_paise))

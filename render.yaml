@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: arthsaathi-demo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: APP_MODE
+        value: demo
+      - key: LANGCHAIN_TRACING_V2
+        value: "false"
+      - key: LANGSMITH_TRACING
+        value: "false"

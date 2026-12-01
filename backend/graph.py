@@ -120,8 +120,8 @@ def respond_node(state: ChatState) -> dict:
 
 
 def handoff_node(state: ChatState) -> dict:
-    return {"reply": ("I could not verify that safely, so let me connect you to a "
-                      "trained person who can help."),
+    return {"reply": ("I could not verify that response safely. Please check with a "
+                      "qualified adviser before acting. This app has no live adviser connection."),
             "trace": ["handoff"]}
 
 

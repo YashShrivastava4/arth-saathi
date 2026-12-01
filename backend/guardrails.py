@@ -142,11 +142,14 @@ _SAFE = {
     },
     "self_harm": {
         "en": "I'm really sorry you're feeling this way. You deserve support from a real "
-              "person right now. In India you can call iCall at 9152987821 or KIRAN at "
-              "1800-599-0019 (24x7). Let me connect you to a trained person too.",
+              "person right now. Please contact someone you trust and stay with them. "
+              "If you may hurt yourself or are in immediate danger, contact your local "
+              "emergency services or go to the nearest emergency department. "
+              "This app cannot contact someone on your behalf.",
         "hi": "मुझे दुख है कि आप ऐसा महसूस कर रहे हैं। अभी आपको किसी व्यक्ति से सहायता मिलनी चाहिए। "
-              "भारत में iCall 9152987821 या KIRAN 1800-599-0019 (24x7) पर कॉल करें। मैं आपको "
-              "एक प्रशिक्षित व्यक्ति से भी जोड़ता हूं।",
+              "किसी भरोसेमंद व्यक्ति से संपर्क करें और उनके साथ रहें। अगर आपको खुद को नुकसान "
+              "पहुंचाने का डर है या तत्काल खतरा है, तो स्थानीय आपातकालीन सेवा या नजदीकी अस्पताल "
+              "से सहायता लें। यह ऐप आपकी ओर से किसी से संपर्क नहीं कर सकता।",
     },
 }
 

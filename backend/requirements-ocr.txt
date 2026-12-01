@@ -1,0 +1,2 @@
+# Optional scanned-document OCR. Install the Tesseract system binary separately.
+pytesseract>=0.3.13,<1

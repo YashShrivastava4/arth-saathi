@@ -1,0 +1,2 @@
+# Optional standalone MCP server (python backend/mcp_server.py).
+mcp[cli]>=1.0,<2

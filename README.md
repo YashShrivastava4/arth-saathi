@@ -1,158 +1,262 @@
 # ArthSaathi
 
-**An agentic-AI financial companion that makes money safe and simple for every Indian — in their own language, by voice, with every number it says traceable to a real source.**
+An English and Hindi financial education demo that brings loan calculations, cash-flow simulations, savings records, scam checks, and family asset planning into one dashboard.
 
-Built for the Nomura KakushIN contest. The whole thing runs on one laptop, fully offline if needed. No paid APIs, no cloud, no agent frameworks.
+The engineering question behind ArthSaathi is simple: how can a conversational interface explain money calculations while keeping the calculations inspectable? Python tools produce the financial values, a routing pipeline selects the relevant specialist, and an optional language model can help phrase the response. The core demo runs without an API key or downloaded AI models.
 
----
+[![Python](https://img.shields.io/badge/Python-3.12-3776AB)](https://www.python.org/)
+[![React](https://img.shields.io/badge/React-19-149ECA)](https://react.dev/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-API-009688)](https://fastapi.tiangolo.com/)
+[![SQLite](https://img.shields.io/badge/SQLite-Database-003B57)](https://www.sqlite.org/)
 
-> ## ⚙️ The stack
-> - **SQLite** — the relational database (the 4 people, their assets, savings jar) that powers the dashboard.
-> - **ChromaDB** — the vector database for RAG, built offline by `ingest.py` from the SEBI / NCFE PDFs.
-> - **nomic-embed-text-v1.5 (GGUF)** — the embedding model for RAG, run **locally on CPU** by a `llama.cpp` server.
-> - **whisper.cpp (GGML)** — the speech-to-text model for voice, run **locally on CPU**.
->
-> Both models are open-source, CPU, well under 7B params, and run on your machine — nothing goes to the cloud.
-> **Do the one-time setup in [`RUNBOOK_GGUF.md`](RUNBOOK_GGUF.md) first** (download the models on wifi and start the llama.cpp server), then follow the run steps below.
+![ArthSaathi dashboard showing a sample loan calculation](docs/preview.jpg)
 
----
+## Engineering at a Glance
 
-## What's inside (the 4 things we want to show)
+- **Seven specialist functions** for loans, risk, assets, schemes, scams, legacy planning, and general money questions.
+- **1,000 simulated cash-flow paths** over a 12-month horizon, with a fixed seed for repeatable scenario comparisons.
+- **Integer paise for stored money** and `Decimal` arithmetic for EMI calculations, with explicit rounding.
+- **Four fictional profiles**, backed by SQLite tables and SQL reporting views.
+- **One deployment service** serving the built frontend and FastAPI under the same origin.
+- **A working core without model services**, with optional integrations for language models, retrieval, speech, OCR, and MCP.
 
-| # | Showcase | Where it lives | What it proves |
-|---|----------|----------------|----------------|
-| 1 | **MCP server** | `backend/mcp_server.py` | Our tools (EMI, schemes, scam-check, fact-search) are exposed over the Model Context Protocol via `FastMCP`, so any MCP client / the venue LLM can call them. |
-| 2 | **RAG + Critic** | `backend/rag.py`, `backend/ingest.py`, `backend/agents.py` | Every answer is checked by a **Critic** that **refuses** any number our own code didn't compute. Citations come from a **ChromaDB vector index** built over the real SEBI / NCFE PDFs, searched semantically with the **local nomic GGUF embedder** — each hit traceable to its source and page. |
-| 3 | **Voice AI (on-device)** | `backend/voice.py` | The microphone records audio in the browser and sends it to a **local speech-to-text model** running on this machine. Nothing goes to the cloud. |
-| 4 | **Monte Carlo** | `backend/tools.py` (`monte_carlo`) | The "will my money survive?" chart runs 1,000 simulations in plain Python `random` — and the survival chart visibly collapses when you toggle a loan on. |
+These are implementation details, not claims about customer adoption, prediction accuracy, or real-world financial outcomes.
 
-Plus the **agents** working end-to-end: a Financial Advisor, an Asset agent, a Scheme-eligibility agent, a Legacy-planning agent, and a Threat Shield (scam) agent.
+## Problem Statement
 
----
+Everyday financial questions often involve several disconnected tasks: calculating a loan payment, checking whether a budget can withstand a bad month, keeping track of small savings, or understanding why a message looks suspicious. An accessible interface needs to explain the assumptions behind those answers as well as display the result.
 
-## Folder structure
+ArthSaathi explores that problem through English and Hindi interaction and a dashboard built around fictional household profiles. Its calculations and rules remain visible in Python, so the reasoning can be inspected and tested independently of any model-generated wording.
 
-```
-arthsaathi-react/
-├── README.md
-├── .gitignore
-├── index.html              ← loads fonts, mounts React
-├── package.json            ← React 19 + Vite 6
-├── vite.config.js          ← dev server + /api proxy to the backend
-└── src/
-    ├── main.jsx            ← React entry point
-    ├── App.jsx             ← boots the prototype, then installs the backend wiring
-    ├── legacyMarkup.js     ← the full dashboard HTML (the look)
-    ├── legacyRuntime.js    ← the prototype's tested vanilla-JS behaviour
-    ├── styles.css          ← all the styling / design tokens
-    └── integration.js      ← THE WIRING: replaces hardcoded numbers with real API calls
-└── backend/
-    ├── main.py             ← FastAPI app: turns our Python into URLs
-    ├── agents.py           ← Financial Advisor + Critic (the refusing brain)
-    ├── graph.py            ← the orchestration graph (advisor → critic → route)
-    ├── tools.py            ← EMI, Monte Carlo, schemes, scam-check, asset insight
-    ├── rag.py              ← RAG retrieval (ChromaDB + local GGUF embedder)
-    ├── ingest.py           ← builds the ChromaDB index from the PDFs (run once)
-    ├── llm_embed.py        ← talks to the local llama.cpp GGUF embedder
-    ├── documents/          ← put SEBI / NCFE PDFs here (samples included)
-    ├── voice.py            ← local speech-to-text via whisper.cpp
-    ├── db.py               ← sqlite database (people + money + savings jar)
-    ├── mcp_server.py       ← exposes the tools over MCP
-    ├── requirements.txt    ← Python dependencies
-    └── .env.example        ← settings (LLM, embedder URL, whisper paths)
+## How It Works
+
+```mermaid
+flowchart LR
+    B["Browser: React + Vite"] -->|"/api requests"| A["FastAPI"]
+    A <-->|"profiles, savings, chat records"| D[("SQLite")]
+    A --> G["Input guard + routing pipeline"]
+    G --> T["Python specialists + tools"]
+    T --> C["Optional response composition"]
+    C --> V["Output critic"]
+    V --> A
+    L["Optional chat model"] -.-> C
 ```
 
-The frontend never holds any real numbers. It asks the backend for everything, so the same screen works for any of the four demo people just by changing one value.
+For ordinary specialist chat:
 
----
+1. FastAPI validates the request and loads the selected sample profile.
+2. The input guard checks configured unsafe-content and injection patterns.
+3. The router selects one specialist. That specialist runs a Python tool or reads recorded facts.
+4. Optional composition rephrases the draft while checking that required formatted rupee amounts remain present.
+5. The output critic checks configured safety patterns and literal rupee amounts against the tool-value allowlist. The API returns the reply with agent, tool, and trace metadata.
 
-## How to run it (two terminals)
+Expense logging and local document lookup have separate shortcut paths. The seven specialists are Python functions behind a router; they are not independently trained models.
 
-### Terminal 1 — the backend
+## Key Features
+
+| Feature | What it does | Implementation |
+|---|---|---|
+| Talk to Saathi | Answers supported questions in English or Hindi | Specialist routing, tool-backed templates, optional model phrasing |
+| Loan EMI | Calculates a monthly payment and total interest from supplied inputs | `Decimal`, paise, basis points, explicit rounding |
+| Safety Net | Compares illustrative cash-flow scenarios, including a loan or larger buffer | Seeded Monte Carlo simulation |
+| Gullak | Records small savings and shows their total | SQLite ledger; no bank transfer |
+| My Money | Displays saved income, expenses, and recorded spending categories | Profile queries and SQL summaries |
+| My Things | Summarizes recorded assets and projects values using stored trend assumptions | Integer arithmetic; no live price feed |
+| Scam Shield | Scores configured warning signals and explains what matched | Weighted keyword rules |
+| Schemes and Benefits | Matches sample profile criteria and lists reasons and documents | Versioned demo predicates |
+| Legacy | Produces a nominee checklist and printable family asset card | Recorded assets and educational guidance |
+
+### Example: a loan question
+
+```text
+What is the EMI for a 100000 rupee loan at 10% for 24 months?
+```
+
+The loan specialist parses the supplied values and calls the EMI tool. For these inputs, the tool returns **₹4,614.49 per month** and **₹10,747.76 total interest**. The interface displays whole-rupee summaries; the API retains paise values. Fees and other lender-specific charges are outside this calculation.
+
+### Example: comparing a safety buffer
+
+Run Safety Net with the same income and expenses, then increase only the buffer. Repeating identical inputs produces identical simulation results because each request uses the same seed. This makes comparisons reproducible; it does not make the simulation a forecast.
+
+## Design Choices
+
+| Choice | Reason | Tradeoff |
+|---|---|---|
+| Calculate financial values in Python | Keeps arithmetic, units, and assumptions explicit | Supported tools need structured validation and boundary tests |
+| Store money in integer paise | Gives savings and spending records exact monetary units | Every API and display boundary must convert units consistently |
+| Use a fixed simulation seed | Makes scenario comparisons repeatable | Results still depend on simplified, uncalibrated assumptions |
+| Use SQLite for the demo | Keeps setup portable and requires no separate database service | Durable hosting and multiple replicas need a different storage design |
+| Serve frontend and API together | Keeps browser calls under `/api` and simplifies deployment | The frontend must be rebuilt when its source changes |
+| Preserve the prototype dashboard runtime | Retains the existing interface while connecting it to backend APIs | Global handlers and manual DOM updates create frontend maintenance debt |
+
+## Tech Stack
+
+| Layer | Tools | Role |
+|---|---|---|
+| Frontend | React, Vite, JavaScript, CSS | Dashboard, language selection, and API integration |
+| Backend | Python 3.12, FastAPI, Pydantic | HTTP routes, validation, and response shaping |
+| Workflow | LangGraph | Named chat stages, conditional paths, and traces |
+| Storage | SQLite | Profiles, assets, spending, savings, chat records, and reporting views |
+| Verification | Python `unittest`, frontend production build | Core behavior, runtime fallbacks, serving, and importer regression checks |
+| Deployment | Docker, Render Blueprint configuration | Frontend build and a single Python web service |
+| CI | GitHub Actions | Frontend build and Python tests on pushes and pull requests |
+
+Exact core dependency versions are recorded in `package-lock.json` and `backend/requirements.lock.txt`.
+
+## Demo Data
+
+The application seeds four fictional profiles when its persona table is empty:
+
+| Profile | Sample circumstances |
+|---|---|
+| Priya | Salaried teacher |
+| Rajesh | Gig delivery rider |
+| Kisan | Seasonal farmer with recorded land |
+| Divya | Freelance writer with a disability flag |
+
+Their stored income, spending, buffers, and assets exercise different application paths. They are synthetic examples, not a research dataset or evidence of user testing. The active schema has ten application tables and seven reporting views; see the [knowledge base](docs/KNOWLEDGE_BASE.md) and [data models](docs/DASHBOARD_MODELS.md).
+
+## Running Locally
+
+Use **Python 3.12**, **Node.js 22.12+ in the 22 release line or Node.js 24**, and npm. Run the commands from the project root, where `package.json` and `backend/` are located.
+
+### Windows PowerShell
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend\requirements.lock.txt
+npm.cmd ci
+npm.cmd run build
+$env:APP_MODE = "demo"
+.\.venv\Scripts\python.exe backend\run.py
+```
+
+These commands call the environment's Python directly; PowerShell activation is optional. The `APP_MODE` setting applies to the current terminal session.
+
+<details>
+<summary><b>macOS / Linux commands</b></summary>
 
 ```bash
-cd arthsaathi-react/backend
-
-# one-time setup
-python3 -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env               # Windows: copy .env.example .env
-# now fill in the paths in .env (whisper-cli + ggml model + ffmpeg)
-
-# FIRST start the llama.cpp embedder server in its own window
-# (see RUNBOOK_GGUF.md, step A). Then build the document index once:
-python ingest.py
-
-# run it
-uvicorn main:app --reload
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r backend/requirements.lock.txt
+npm ci
+npm run build
+APP_MODE=demo .venv/bin/python backend/run.py
 ```
 
-The backend is now on **http://localhost:8000**. Open **http://localhost:8000/docs** to see and click every endpoint.
+</details>
 
-> **Adding the real SEBI / NCFE PDFs:** drop them into `backend/documents/` (replace the two samples), make sure the llama.cpp embedder is running, then run `python ingest.py` again. That's the only step.
+Open:
 
-### Terminal 2 — the frontend
+- **Dashboard:** [http://127.0.0.1:8000](http://127.0.0.1:8000)
+- **Health:** [http://127.0.0.1:8000/api/health](http://127.0.0.1:8000/api/health)
+- **API documentation:** [http://127.0.0.1:8000/api/docs](http://127.0.0.1:8000/api/docs)
 
-```bash
-cd arthsaathi-react
+The core demo needs no API key or `.env` file. Startup creates the local SQLite database and sample profiles. In demo mode, health should report `app_mode: "demo"`, `documents_enabled: false`, and `auth_mode: "sample-profiles"`. Optional backend model services normally report `llm_on: false` and `voice_on: false`.
 
-# one-time setup
-npm install
+For frontend development, keep the backend running and use `npm.cmd run dev` in another Windows terminal (`npm run dev` on macOS/Linux). Vite proxies `/api` to port 8000.
 
-# run it
-npm run dev
+## Checks
+
+After installing dependencies, run these from the project root on Windows:
+
+```powershell
+npm.cmd run build
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -m pip check
 ```
 
-Open **http://localhost:5173**. That's the dashboard. The Vite dev server quietly forwards every `/api/...` call to the backend on port 8000, so the two talk to each other with zero extra setup.
+The frontend build must exist before the deployment tests run. On macOS/Linux, use `npm` and `.venv/bin/python` in place of their Windows equivalents.
 
-> **Demo user:** the dashboard shows the farmer **Kisan** (persona #3) by default. To switch, run `window.ARTHSAATHI_USER = 1` (or 2 / 4) in the browser console and reload.
+The suite covers core calculations and validation, persistence, demo restrictions, optional-service failure handling, production routes, and importers. These checks do not establish model quality, live microphone support, or successful hosting. The [verification report](docs/VERIFICATION.md) separates recorded checks from external checks.
 
----
+## Deployment
 
-## Voice model — set up on wifi BEFORE the day
+The included `Dockerfile` builds the frontend and serves it with FastAPI. `render.yaml` describes one Docker web service with `APP_MODE=demo` and the health path `/api/health`.
 
-Voice uses **whisper.cpp** (a local Whisper model in GGML format, CPU). You download the `whisper-cli` binary, a model file (`ggml-base.bin`, ~142 MB), and `ffmpeg` once — all steps are in **[`RUNBOOK_GGUF.md`](RUNBOOK_GGUF.md), part B** — and point `backend/.env` at them.
+Follow the [deployment guide](docs/DEPLOYMENT.md), check the provider's current plan limits, and verify the actual hosted health response after deployment. Use shared fictional profiles for a public demo. SQLite changes on an ephemeral host can disappear when the service restarts or redeploys.
 
-If the paths aren't set, the app does not crash — the mic just shows a friendly "voice not ready" message and everything else keeps working.
+## Optional Integrations
 
----
+These extend the core application and require separate installation and verification:
 
-## The KakushIN LLM (the brain)
+| Capability | Components | Additional setup |
+|---|---|---|
+| Model-assisted phrasing | OpenAI-compatible chat endpoint; optional CrewAI | Configure an actual endpoint and model; keep credentials server-side |
+| Semantic retrieval and memory | ChromaDB and an embedding endpoint | Review source documents, configure embeddings, and build the index |
+| Server speech | faster-whisper and Piper | Install voice dependencies and obtain compatible model files |
+| OCR | pytesseract and Tesseract | Install both the Python group and the system executable |
+| MCP tools | Separate MCP server | Install the optional group and connect a client explicitly |
 
-The chat is orchestrated by the venue LLM in two places, with the deterministic tools and the Critic around it:
+See [feature setup](docs/FULL_FUNCTIONAL.md) and the [retrieval runbook](RUNBOOK_GGUF.md). `backend/.env.example` documents configuration without credentials. Browser speech availability depends on the device, browser, permissions, and installed voices.
 
-1. **Plan** — the LLM reads the message and **picks which agent** should handle it (loans, risk, assets, schemes, scam, legacy, general).
-2. The chosen **agent runs its tool(s)** — `compute_emi`, `monte_carlo`, etc. **All numbers come from this step, never from the LLM.**
-3. **Compose** — the LLM **rewrites the result** into a warm, simple reply in the user's language (English / Hindi / Kannada), which the UI can also read aloud.
-4. **Critic** — before the reply reaches the user, it checks every ₹ amount is one the tools produced. If the LLM changed or invented a number, the Critic **refuses** and hands off to a human.
+## Folder Structure
 
-So the LLM routes and phrases; the tools do the maths; the Critic guarantees the numbers. Set `LLM_BASE_URL` and `LLM_MODEL` (and `LLM_API_KEY` if the endpoint needs one) in `backend/.env` to turn this on. It is a generic OpenAI-compatible endpoint, so point it at a local llama.cpp chat server or the venue model.
-
-**Runs without the LLM too.** With `LLM_BASE_URL` left blank (the default), planning falls back to a keyword router and composing falls back to clear templates — the app is fully deterministic and offline. This is the safety net if the venue LLM is slow or rate-limited: the demo never freezes.
-
----
-
-## Compliance notes (read before judging-day)
-
-- **Voice is on-device.** We do **not** use the browser's built-in `webkitSpeechRecognition` (that streams your audio to Google). Instead we record audio and transcribe it with **whisper.cpp** — a local Whisper model (GGML, CPU, well under 7B params) running on our own machine. This matches the contest rule that only locally-run transcription models may be used.
-- **Orchestration is a LangGraph `StateGraph`.** One chat message flows `plan → <agent> → compose → critic → respond/handoff`. The **plan** node uses the KakushIN LLM to pick the agent; the **agent** calls its tool(s) for the real numbers; the **compose** node uses the LLM to write the human reply; the **Critic** then refuses any ₹ number the tools didn't produce, routing to `handoff` instead of `respond`. The path is recorded in `trace` (e.g. `["plan","advisor","compose","critic","respond"]`) and shown in the UI. With no LLM configured, plan/compose fall back to keyword routing and templates.
-- **Only the venue LLM, and only optionally.** No ChatGPT / Gemini / Claude website is called. The app runs with no LLM at all; the venue LLM is an optional polish layer behind one env variable.
-- **The vector database is real and ours.** `ingest.py` builds a **ChromaDB** index over the actual SEBI / NCFE PDFs, embedding each chunk with the **local nomic-embed-text-v1.5 (GGUF)** model served by `llama.cpp` (no embedding API, nothing sent out). At query time we embed the question the same way, do semantic similarity search, and cite the source + page.
-- **HuggingFace models are local, CPU, and under 7B.** Both the embedder (nomic GGUF, ~137M params) and the voice model (whisper.cpp / Whisper base, ~74M params) are open-source HuggingFace downloads that run on CPU. If your rules require admin pre-approval for HuggingFace models, get these two cleared and pre-downloaded before the day (see `RUNBOOK_GGUF.md`).
-
----
-
-## Quick sanity check (optional)
-
-Each backend file can be run on its own to prove it works, no server needed:
-
-```bash
-cd arthsaathi-react/backend
-python tools.py      # EMI + Monte Carlo + scam-check (pure Python, no setup)
-python db.py         # database seeding + the four people
-python llm_embed.py  # is the local GGUF embedder reachable? (llama.cpp must be running)
-python ingest.py     # build the ChromaDB index from the PDFs
-python rag.py        # semantic search over the SEBI / NCFE PDFs (needs the embedder + index)
-python agents.py     # advisor + Critic refusing a bad number
+```text
+ArthSaathi/
+├── src/
+│   ├── App.jsx                  # Dashboard markup and prototype runtime
+│   ├── integration.js           # API-backed actions and response rendering
+│   ├── main.jsx                 # React entry point
+│   └── styles.css
+├── backend/
+│   ├── main.py                  # FastAPI routes and request coordination
+│   ├── tools.py                 # Financial calculations and rule engines
+│   ├── agents.py                # Specialist functions, routing, and critic
+│   ├── graph.py                 # Chat workflow stages
+│   ├── guardrails.py            # Configured input/output checks
+│   ├── db.py                    # SQLite setup, queries, and writes
+│   ├── serve.py                 # Built frontend and /api mounting
+│   ├── run.py                   # Production process entry point
+│   ├── rag.py                   # Optional retrieval and vector memory
+│   ├── voice.py                 # Optional server speech
+│   ├── mcp_server.py            # Optional MCP wrappers
+│   ├── sql/                     # Reference schema and reporting views
+│   ├── documents/               # Illustrative retrieval samples
+│   ├── .env.example             # Configuration template
+│   └── requirements*.txt        # Core lock and optional dependency groups
+├── tests/                       # Core, runtime, serving, and importer checks
+├── docs/                        # Technical documentation and preview
+├── .github/workflows/ci.yml
+├── package.json
+├── package-lock.json
+├── Dockerfile
+├── render.yaml
+└── THIRD_PARTY_NOTICES.md
 ```
+
+Runtime databases, uploaded files, populated environment files, installed dependencies, build output, and local model weights belong outside version control.
+
+## Known Limitations
+
+- **Shared demo profiles:** selecting a profile or UI role does not authenticate a caller. Local OTP is a demonstration flow, and public demo mode disables it and document uploads.
+- **A limited output critic:** it checks configured patterns and matching literal rupee strings. It does not verify every number, factual statement, translation, or financial assumption.
+- **Simplified simulation:** the income distribution and shocks are illustrative and have not been fitted to observed household data.
+- **Heuristic scam scores:** scores reflect matched rules, not measured fraud probabilities. A low score does not establish that a message is safe.
+- **Sample scheme rules and educational legacy guidance:** results do not establish official eligibility, legal succession, or a right to claim an asset.
+- **Recorded values:** asset trends are assumptions, and spending totals do not form a date-filtered monthly statement. The savings jar and profile safety buffer are separate records.
+- **Prototype frontend structure:** the React wrapper uses global handlers, manual DOM updates, and runtime evaluation. A component refactor would improve maintainability.
+- **External services are separate work:** WhatsApp/SMS delivery, government submission, DigiLocker, secure sign-in, and staffed human handoff are not connected.
+
+For further development, the priorities are authenticated resource access and private storage for any real-user version, structured collection of ambiguous loan inputs, and gradual migration of the dashboard to React components.
+
+## Documentation and Acknowledgments
+
+- [Development setup](docs/SETUP.md): local installation, development servers, and mode selection.
+- [Knowledge base](docs/KNOWLEDGE_BASE.md): architecture, calculations, APIs, and implementation boundaries.
+- [Data models](docs/DASHBOARD_MODELS.md): screen data sources and SQL views.
+- [Deployment](docs/DEPLOYMENT.md): hosting configuration and operational limits.
+- [Feature setup](docs/FULL_FUNCTIONAL.md): core and optional capabilities.
+- [Verification](docs/VERIFICATION.md): recorded checks and their scope.
+
+The bundled retrieval PDFs contain illustrative text. Their filenames do not establish official SEBI or NCFE authorship. Optional models, dependencies, and fonts retain their own terms; see [third-party notices](THIRD_PARTY_NOTICES.md).
+
+## License
+
+A project-wide license has not yet been selected. Dependency and model licenses remain separate; no MIT or other open-source license is implied for this project.
+
+## Maintainer
+
+**Yash Shrivastava**
+
+[GitHub](https://github.com/YashShrivastava4) · [LinkedIn](https://www.linkedin.com/in/yashshrivastava494) · [yash.shrivastava494@gmail.com](mailto:yash.shrivastava494@gmail.com)
